@@ -1,0 +1,14 @@
+fastapi>=0.110.0
+uvicorn[standard]>=0.28.0
+pydantic>=2.6.0
+python-dotenv>=1.0.1
+requests>=2.31.0
+pint>=0.24
+sympy>=1.13
+scipy>=1.13
+numpy>=2.0
+PyYAML>=6.0
+mcp>=1.0.0
+streamlit>=1.40.0
+plotly>=5.20.0
+pytest>=8.0.0

@@ -1,0 +1,25 @@
+[
+  {
+    "timestamp": "2026-10-22T13:53:50.404431+00:00",
+    "action": "Sensitivity Analysis",
+    "rflp_phase": "Physical",
+    "inputs": {
+      "base_panel_count": 14,
+      "base_min_temp": -10,
+      "vary": "panel_count"
+    },
+    "result_summary": "Varied panel_count: 5 scenarios",
+    "decision_basis": "IEC 62548 applied across parameter range"
+  },
+  {
+    "timestamp": "2026-10-22T18:52:51.013354+00:00",
+    "action": "Compatibility Analysis",
+    "rflp_phase": "Physical",
+    "inputs": {
+      "panel_count": 14,
+      "min_temp_c": -10.0
+    },
+    "result_summary": "String voltage: 779.5V, 7 viable, 1 rejected",
+    "decision_basis": "IEC 62548: V = 14 x 51.2 x (1 + (-10.0 - 25) x -0.0025)"
+  }
+]

@@ -1,0 +1,5 @@
+.env
+__pycache__/
+.DS_Store
+syspilot_logs.db
+app/data/syspilot_logs.db

@@ -1,0 +1,104 @@
+domain_id: solar_pv
+name: Photovoltaic String & Inverter Engineering
+standard: IEC 62548 / IEC 62109
+component_category: Solar String Inverter
+description: Deterministic cold-weather Voc, hot-cell MPPT voltage window, DC/AC sizing, inverter selection, and IGBT FMECA.
+
+default_inputs:
+  panel_count: {value: 14, unit: dimensionless, description: Number of PV modules in series string}
+  voc_stc: {value: 51.2, unit: V, description: Module open-circuit voltage at STC (25 degC)}
+  vmp_stc: {value: 42.8, unit: V, description: Module MPP voltage at STC (25 degC)}
+  alpha_voc: {value: -0.0025, unit: "1 / K", description: Temperature coefficient of Voc}
+  alpha_vmp: {value: -0.0025, unit: "1 / K", description: Temperature coefficient of Vmp}
+  power_stc: {value: 500.0, unit: W, description: Module rated power at STC}
+  T_min: {value: -10.0, unit: degC, description: Minimum ambient cold-start temperature}
+  T_stc: {value: 25.0, unit: degC, description: Standard Test Condition cell temperature}
+  T_hot_cell: {value: 70.0, unit: degC, description: Peak summer operating cell temperature}
+
+equations:
+  - lhs: v_cold
+    rhs: "panel_count * voc_stc * (1 + alpha_voc * (T_min - T_stc))"
+    expected_unit: V
+    standard_ref: IEC 62548
+  - lhs: v_mpp_hot
+    rhs: "panel_count * vmp_stc * (1 + alpha_vmp * (T_hot_cell - T_stc))"
+    expected_unit: V
+    standard_ref: IEC 62548
+  - lhs: array_power_kw
+    rhs: "panel_count * power_stc"
+    expected_unit: kW
+    standard_ref: IEC 62548
+
+catalog_constraints:
+  - name: Cold Overvoltage Protection
+    rejection_type: Overvoltage (Cold)
+    expression: "comp.v_limit >= sys.v_cold"
+    reason: "Inverter max DC input ({comp.v_limit} V) < cold string Voc ({sys.v_cold} V)"
+  - name: Hot MPPT Tracking Window
+    rejection_type: Under-voltage (Hot MPPT)
+    expression: "comp.mppt_min <= sys.v_mpp_hot"
+    reason: "Inverter min MPPT ({comp.mppt_min} V) > hot string Vmpp ({sys.v_mpp_hot} V)"
+  - name: Max Oversize Limit
+    rejection_type: Capacity Mismatch (Oversized)
+    expression: "comp.rated_power_kw <= sys.array_power_kw * 2.5"
+    reason: "Inverter rated power ({comp.rated_power_kw} kW) > 2.5x array power ({sys.array_power_kw} kW)"
+  - name: Max DC/AC Ratio Limit
+    rejection_type: Capacity Mismatch (Undersized)
+    expression: "sys.array_power_kw <= comp.rated_power_kw * 1.5"
+    reason: "Array power ({sys.array_power_kw} kW) exceeds 1.5x inverter rating ({comp.rated_power_kw} kW)"
+
+mcda_criteria:
+  - {name: cost_usd, direction: minimize, weight: 0.30, unit: USD}
+  - {name: efficiency_pct, direction: maximize, weight: 0.30, unit: "%"}
+  - {name: lcoe_usd_kwh, direction: minimize, weight: 0.20, unit: USD/kWh}
+  - {name: supply_risk, direction: minimize, weight: 0.20, unit: index}
+
+fmeca_rules:
+  - failure_mode_name: DC Bus Overvoltage Breakdown
+    source_component: InverterDCBus
+    affected_port: dcBusOut
+    stress_expr: "sys.v_cold"
+    limit_expr: "comp.v_limit"
+    mode: upper_limit
+    base_severity: 8
+    detection: 2
+    unit: V
+    mitigation: Reduce panels per string or select higher-voltage 900V/1000V inverter architecture
+  - failure_mode_name: DC/AC Overload Clipping & IGBT Thermal Stress
+    source_component: IGBTBridge
+    affected_port: acGridOut
+    stress_expr: "sys.array_power_kw"
+    limit_expr: "comp.rated_power_kw * 1.15"
+    mode: upper_limit
+    base_severity: 7
+    detection: 2
+    unit: kW
+    mitigation: Upsize inverter AC rating or add active enclosure cooling
+
+port_connections:
+  - {from_component: InverterDCBus, from_port: dcBusOut, to_component: IGBTBridge, to_port: dcLinkIn, propagation_effect: Capacitor bank overstress & emergency crowbar trip}
+  - {from_component: IGBTBridge, from_port: acGridOut, to_component: PointOfCommonCoupling, to_port: gridFeedIn, propagation_effect: Loss of AC grid export & anti-islanding relay disconnect}
+
+rflp_templates:
+  - trace_id: RFLP-PV-01
+    requirement: "IEC 62548 Cold-Start String Voltage <= V_max ({sys.v_cold} V)"
+    functional: DC Overvoltage Surge & Bus Insulation Protection
+    logical: PVString -> DCInputProtectionBus
+  - trace_id: RFLP-PV-02
+    requirement: "Hot-Cell (70 degC) MPPT Voltage >= V_mppt_min ({sys.v_mpp_hot} V)"
+    functional: Continuous Perturb-and-Observe MPPT Tracking
+    logical: MPPTTrackerController
+  - trace_id: RFLP-PV-03
+    requirement: "Array Sizing ({sys.array_power_kw} kW) & High Conversion Efficiency"
+    functional: Three-Phase PWM DC-to-AC Inversion
+    logical: IGBTBridge -> ACGridFilter
+
+catalog:
+  - {name: SMA Hybrid 800, v_limit: 800.0, mppt_min: 200.0, rated_power_kw: 8.0, cost_usd: 3200.0, lcoe_usd_kwh: 0.069, efficiency_pct: 98.4, supply_risk: Low}
+  - {name: Huawei Sun2000, v_limit: 832.5, mppt_min: 200.0, rated_power_kw: 10.0, cost_usd: 2600.0, lcoe_usd_kwh: 0.061, efficiency_pct: 98.1, supply_risk: Med}
+  - {name: ABB Trio 900, v_limit: 900.0, mppt_min: 200.0, rated_power_kw: 10.0, cost_usd: 3100.0, lcoe_usd_kwh: 0.075, efficiency_pct: 98.6, supply_risk: Low}
+  - {name: Sunny Tripower, v_limit: 750.0, mppt_min: 200.0, rated_power_kw: 8.0, cost_usd: 2900.0, lcoe_usd_kwh: 0.070, efficiency_pct: 97.9, supply_risk: Low}
+  - {name: Fronius Symo, v_limit: 850.0, mppt_min: 200.0, rated_power_kw: 8.2, cost_usd: 2800.0, lcoe_usd_kwh: 0.065, efficiency_pct: 98.3, supply_risk: Low}
+  - {name: GoodWe SDT G2, v_limit: 780.0, mppt_min: 200.0, rated_power_kw: 8.0, cost_usd: 2200.0, lcoe_usd_kwh: 0.058, efficiency_pct: 97.5, supply_risk: High}
+  - {name: SolarEdge SE10K, v_limit: 900.0, mppt_min: 200.0, rated_power_kw: 10.0, cost_usd: 3400.0, lcoe_usd_kwh: 0.072, efficiency_pct: 99.0, supply_risk: Low}
+  - {name: Sungrow SG110CX, v_limit: 1100.0, mppt_min: 200.0, rated_power_kw: 110.0, cost_usd: 3800.0, lcoe_usd_kwh: 0.055, efficiency_pct: 98.7, supply_risk: Med}

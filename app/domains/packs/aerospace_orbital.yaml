@@ -1,0 +1,100 @@
+domain_id: aerospace_orbital
+name: Interplanetary Spacecraft Propulsion, Orbital Mechanics & Solar-System Power
+standard: NASA SP-8072 / ECSS-E-ST-20C / Kepler-Tsiolkovsky
+component_category: Spacecraft Primary Propulsion & Bus Architecture
+description: Planetary heliocentric inverse-square solar irradiance (Mercury to Outer Planets), orbital velocity & period, Tsiolkovsky rocket propellant mass sizing, and deep-space radiation/propulsion FMECA.
+
+default_inputs:
+  dry_mass_kg: {value: 450.0, unit: kg, description: Spacecraft dry mass including payload & structure}
+  target_delta_v_ms: {value: 2200.0, unit: "m / s", description: Mission Delta-v budget (orbit insertion + station-keeping)}
+  heliocentric_distance_au: {value: 1.524, unit: dimensionless, description: Distance from Sun in AU (Earth=1.0, Mars=1.524, Europa/Jupiter=5.20)}
+  payload_power_w: {value: 680.0, unit: W, description: Continuous bus + science payload electrical power}
+  solar_cell_eff: {value: 0.30, unit: dimensionless, description: Triple-junction GaAs solar array efficiency}
+  orbit_altitude_km: {value: 400.0, unit: km, description: Science mapping orbit altitude above Mars datum}
+
+equations:
+  - lhs: r_heliocentric
+    rhs: "heliocentric_distance_au * AU"
+    expected_unit: km
+    standard_ref: IAU Ephemeris
+  - lhs: local_solar_flux_wm2
+    rhs: "S_solar_1au * (AU / r_heliocentric)**2"
+    expected_unit: "W / m**2"
+    standard_ref: ECSS-E-ST-20C Inverse-Square Law
+  - lhs: required_solar_area_m2
+    rhs: "payload_power_w / (local_solar_flux_wm2 * solar_cell_eff * 0.85)"
+    expected_unit: "m**2"
+    standard_ref: ECSS Space Power Sizing
+  - lhs: r_orbit
+    rhs: "R_mars + orbit_altitude_km"
+    expected_unit: km
+    standard_ref: Keplerian Orbit
+  - lhs: orbital_velocity_kms
+    rhs: "sqrt(mu_mars / r_orbit)"
+    expected_unit: "km / s"
+    standard_ref: Vis-Viva Circular Orbit
+  - lhs: orbital_period_min
+    rhs: "2 * pi * sqrt(r_orbit**3 / mu_mars)"
+    expected_unit: min
+    standard_ref: Kepler Third Law
+
+catalog_constraints:
+  - name: Delta-V Mission Capability
+    rejection_type: Insufficient Delta-V Envelope
+    expression: "comp.max_delta_v_ms >= sys.target_delta_v_ms"
+    reason: "Propulsion module max Delta-V ({comp.max_delta_v_ms} m/s) < mission requirement ({sys.target_delta_v_ms} m/s)"
+  - name: Electrical Power Bus Compatibility
+    rejection_type: Thruster Power Starvation
+    expression: "comp.thruster_power_w <= sys.payload_power_w * 2.5"
+    reason: "Electric thruster demand ({comp.thruster_power_w} W) exceeds spacecraft solar power budget"
+
+mcda_criteria:
+  - {name: isp_s, direction: maximize, weight: 0.35, unit: s}
+  - {name: dry_module_mass_kg, direction: minimize, weight: 0.25, unit: kg}
+  - {name: trl_reliability_score, direction: maximize, weight: 0.25, unit: TRL}
+  - {name: cost_kusd, direction: minimize, weight: 0.15, unit: kUSD}
+
+fmeca_rules:
+  - failure_mode_name: Orbit Insertion Delta-V Depletion / Propellant Margin Exhaustion
+    source_component: PropulsionStage
+    affected_port: thrustVectorOut
+    stress_expr: "sys.target_delta_v_ms"
+    limit_expr: "comp.max_delta_v_ms"
+    mode: upper_limit
+    base_severity: 10
+    detection: 2
+    unit: m/s
+    mitigation: Add 10% JPL statistical propellant reserve or switch to higher-Isp Hall/Ion propulsion
+  - failure_mode_name: Deep-Space Solar Array Irradiance Deficit at Aphelion
+    source_component: GaAsSolarWing
+    affected_port: hvBusOut
+    stress_expr: "comp.thruster_power_w"
+    limit_expr: "sys.payload_power_w * 2.2"
+    mode: upper_limit
+    base_severity: 9
+    detection: 2
+    unit: W
+    mitigation: Duty-cycle electric thruster during eclipse/aphelion or add deployable ROSA wing panel
+
+port_connections:
+  - {from_component: GaAsSolarWing, from_port: hvBusOut, to_component: PropulsionStage, to_port: ppuPowerIn, propagation_effect: PPU brownout & abort of orbital capture burn}
+
+rflp_templates:
+  - trace_id: RFLP-ORB-01
+    requirement: "Deliver >= {sys.target_delta_v_ms} m/s Delta-V for {sys.orbital_velocity_kms} km/s Capture ({sys.orbital_period_min} min period)"
+    functional: Trajectory Orbit Insertion & Momentum Desaturation
+    logical: PropulsionStage + StarTrackerGNC
+    physical_template: "{comp.name} (Isp={comp.isp_s} s, Module Mass={comp.dry_module_mass_kg} kg)"
+  - trace_id: RFLP-ORB-02
+    requirement: "Generate {sys.payload_power_w} W at {sys.heliocentric_distance_au} AU ({sys.local_solar_flux_wm2} W/m2 -> {sys.required_solar_area_m2} m2 array)"
+    functional: Deep-Space Photovoltaic Conversion & Eclipse Bus Regulation
+    logical: GaAsSolarWing -> PCDUBusController
+    physical_template: "GaAs 3J Solar Wing ({sys.required_solar_area_m2} m2) feeding {comp.name} ({comp.thruster_power_w} W PPU)"
+
+catalog:
+  - {name: Aerojet Bipropellant MON-MMH R-4D, isp_s: 318.0, max_delta_v_ms: 2850.0, thruster_power_w: 45.0, dry_module_mass_kg: 38.0, trl_reliability_score: 9.8, cost_kusd: 920.0}
+  - {name: Busek BHT-600 Solar-Electric Hall, isp_s: 1550.0, max_delta_v_ms: 4200.0, thruster_power_w: 600.0, dry_module_mass_kg: 26.0, trl_reliability_score: 9.2, cost_kusd: 780.0}
+  - {name: Safran PPS-1350G Hall Thruster, isp_s: 1780.0, max_delta_v_ms: 5100.0, thruster_power_w: 1350.0, dry_module_mass_kg: 31.0, trl_reliability_score: 9.5, cost_kusd: 1150.0}
+  - {name: ArianeGroup Hydrazine Monoprop 200N, isp_s: 228.0, max_delta_v_ms: 1450.0, thruster_power_w: 30.0, dry_module_mass_kg: 29.0, trl_reliability_score: 9.9, cost_kusd: 540.0}
+  - {name: Dawn Aerospace Green Biprop B20, isp_s: 292.0, max_delta_v_ms: 2450.0, thruster_power_w: 55.0, dry_module_mass_kg: 34.0, trl_reliability_score: 8.8, cost_kusd: 610.0}
+  - {name: QinetiQ T6 Kaufman Gridded Ion, isp_s: 4100.0, max_delta_v_ms: 7500.0, thruster_power_w: 4500.0, dry_module_mass_kg: 48.0, trl_reliability_score: 9.4, cost_kusd: 2100.0}

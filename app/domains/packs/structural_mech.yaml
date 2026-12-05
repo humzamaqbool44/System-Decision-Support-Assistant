@@ -1,0 +1,103 @@
+domain_id: structural_mech
+name: Structural Steel Girder & Load-Bearing Beam Engineering
+standard: Eurocode 3 (EN 1993-1-1) / AISC 360
+component_category: Structural Steel I-Beam Section
+description: Flexural bending moment, shear force, elastic serviceability deflection limit (L/360), minimum second moment of area I_x, plastic section modulus W_pl, and structural collapse FMECA.
+
+default_inputs:
+  span_length: {value: 8.0, unit: m, description: Clear simply-supported beam span L}
+  central_point_load: {value: 65.0, unit: kN, description: Concentrated midspan vertical load F}
+  distributed_load: {value: 12.0, unit: "kN / m", description: Uniformly distributed line load q}
+  youngs_modulus: {value: 210.0, unit: GPa, description: Structural steel elastic modulus E}
+  yield_strength: {value: 355.0, unit: MPa, description: S355 structural steel yield strength fy}
+  safety_factor_req: {value: 1.5, unit: dimensionless, description: Partial safety factor against yielding}
+  deflection_ratio_limit: {value: 360.0, unit: dimensionless, description: Serviceability deflection limit L / ratio}
+
+equations:
+  - lhs: M_bending_max
+    rhs: "(central_point_load * span_length) / 4 + (distributed_load * span_length**2) / 8"
+    expected_unit: "kN * m"
+    standard_ref: Eurocode 3 EN 1993-1-1
+  - lhs: V_shear_max
+    rhs: "central_point_load / 2 + (distributed_load * span_length) / 2"
+    expected_unit: kN
+    standard_ref: Eurocode 3 EN 1993-1-1
+  - lhs: delta_allowable_mm
+    rhs: "span_length / deflection_ratio_limit"
+    expected_unit: mm
+    standard_ref: EN 1990 Serviceability
+  - lhs: sigma_allowable_mpa
+    rhs: "yield_strength / safety_factor_req"
+    expected_unit: MPa
+    standard_ref: Eurocode 3
+  - lhs: W_section_min_cm3
+    rhs: "M_bending_max / sigma_allowable_mpa"
+    expected_unit: "cm**3"
+    standard_ref: Eurocode 3 Bending Resistance
+  - lhs: I_min_deflection_cm4
+    rhs: "((central_point_load * span_length**3) / (48 * youngs_modulus * delta_allowable_mm)) + ((5 * distributed_load * span_length**4) / (384 * youngs_modulus * delta_allowable_mm))"
+    expected_unit: "cm**4"
+    standard_ref: Euler-Bernoulli Deflection
+
+catalog_constraints:
+  - name: Flexural Section Modulus Resistance
+    rejection_type: Bending Yield Failure
+    expression: "comp.Wx_cm3 >= sys.W_section_min_cm3"
+    reason: "Section modulus ({comp.Wx_cm3} cm3) < required {sys.W_section_min_cm3} cm3 for M={sys.M_bending_max} kN*m"
+  - name: Serviceability Stiffness Limit (L/360)
+    rejection_type: Excessive Elastic Deflection
+    expression: "comp.Ix_cm4 >= sys.I_min_deflection_cm4"
+    reason: "Moment of inertia ({comp.Ix_cm4} cm4) < required {sys.I_min_deflection_cm4} cm4 for delta <= {sys.delta_allowable_mm} mm"
+  - name: Shear Web Capacity
+    rejection_type: Web Shear Yielding
+    expression: "comp.V_shear_cap_kn >= sys.V_shear_max"
+    reason: "Web shear capacity ({comp.V_shear_cap_kn} kN) < applied shear ({sys.V_shear_max} kN)"
+
+mcda_criteria:
+  - {name: linear_mass_kg_m, direction: minimize, weight: 0.35, unit: kg/m}
+  - {name: cost_usd_per_m, direction: minimize, weight: 0.30, unit: USD/m}
+  - {name: embodied_co2_kg_m, direction: minimize, weight: 0.20, unit: kgCO2/m}
+  - {name: Ix_cm4, direction: maximize, weight: 0.15, unit: cm4}
+
+fmeca_rules:
+  - failure_mode_name: Catastrophic Plastic Hinge & Flexural Girder Collapse
+    source_component: MainSteelGirder
+    affected_port: supportReactionOut
+    stress_expr: "sys.W_section_min_cm3"
+    limit_expr: "comp.Wx_cm3"
+    mode: upper_limit
+    base_severity: 10
+    detection: 2
+    unit: cm3
+    mitigation: Select heavier HEB/IPE profile or add lateral-torsional buckling flange bracing
+  - failure_mode_name: Serviceability Midspan Deflection & Brittle Cladding Cracking
+    source_component: MainSteelGirder
+    affected_port: deckInterfaceOut
+    stress_expr: "sys.I_min_deflection_cm4"
+    limit_expr: "comp.Ix_cm4"
+    mode: upper_limit
+    base_severity: 7
+    detection: 3
+    unit: cm4
+    mitigation: Increase section depth h (Ix scales as h^3) or introduce intermediate column support
+
+port_connections:
+  - {from_component: MainSteelGirder, from_port: supportReactionOut, to_component: EndBearingColumns, to_port: axialLoadIn, propagation_effect: Eccentric overload & progressive frame collapse}
+
+rflp_templates:
+  - trace_id: RFLP-STR-01
+    requirement: "Ultimate Bending Resistance >= {sys.M_bending_max} kN*m (Wx >= {sys.W_section_min_cm3} cm3)"
+    functional: Primary Flexural Load Transfer & Plastic Hinge Prevention
+    logical: MainSteelGirder
+  - trace_id: RFLP-STR-02
+    requirement: "Midspan Deflection <= {sys.delta_allowable_mm} mm (Ix >= {sys.I_min_deflection_cm4} cm4)"
+    functional: Elastic Stiffness & Vibration Control
+    logical: MainSteelGirder -> DeckSlabInterface
+
+catalog:
+  - {name: IPE 300 S355, Ix_cm4: 8356.0, Wx_cm3: 557.0, V_shear_cap_kn: 460.0, linear_mass_kg_m: 42.2, cost_usd_per_m: 88.0, embodied_co2_kg_m: 65.0}
+  - {name: IPE 360 S355, Ix_cm4: 16270.0, Wx_cm3: 904.0, V_shear_cap_kn: 630.0, linear_mass_kg_m: 57.1, cost_usd_per_m: 118.0, embodied_co2_kg_m: 88.0}
+  - {name: IPE 400 S355, Ix_cm4: 23130.0, Wx_cm3: 1156.0, V_shear_cap_kn: 780.0, linear_mass_kg_m: 66.3, cost_usd_per_m: 136.0, embodied_co2_kg_m: 102.0}
+  - {name: IPE 450 S355, Ix_cm4: 33740.0, Wx_cm3: 1500.0, V_shear_cap_kn: 950.0, linear_mass_kg_m: 77.6, cost_usd_per_m: 159.0, embodied_co2_kg_m: 119.0}
+  - {name: HEB 300 S355, Ix_cm4: 25170.0, Wx_cm3: 1678.0, V_shear_cap_kn: 680.0, linear_mass_kg_m: 117.0, cost_usd_per_m: 235.0, embodied_co2_kg_m: 180.0}
+  - {name: HEB 360 S355-GreenSteel, Ix_cm4: 43190.0, Wx_cm3: 2400.0, V_shear_cap_kn: 890.0, linear_mass_kg_m: 142.0, cost_usd_per_m: 310.0, embodied_co2_kg_m: 78.0}

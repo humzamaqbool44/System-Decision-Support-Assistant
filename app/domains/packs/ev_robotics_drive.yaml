@@ -1,0 +1,102 @@
+domain_id: ev_robotics_drive
+name: Electric Vehicle & Heavy Mobile Robot Drivetrain
+standard: ISO 8715 / SAE J2954 / IEC 60034
+component_category: Electric Traction Motor-Drive Unit
+description: Longitudinal vehicle/robot dynamics (aerodynamic drag, rolling resistance, gradeability), wheel & motor shaft torque, continuous traction power, and SiC/PMSM thermal margin.
+
+default_inputs:
+  vehicle_mass: {value: 1950.0, unit: kg, description: Gross vehicle or mobile robot mass}
+  cruise_speed: {value: 33.33, unit: "m / s", description: Target sustained grade speed (33.33 m/s = 120 km/h)}
+  grade_angle: {value: 0.06, unit: rad, description: Road or ramp incline angle in radians (~6% grade)}
+  rolling_coeff: {value: 0.011, unit: dimensionless, description: Tire/track rolling resistance coefficient}
+  drag_coeff: {value: 0.25, unit: dimensionless, description: Aerodynamic drag coefficient Cd}
+  frontal_area: {value: 2.38, unit: "m**2", description: Frontal cross-sectional area}
+  wheel_radius: {value: 0.34, unit: m, description: Loaded drive wheel radius}
+  gear_ratio: {value: 9.2, unit: dimensionless, description: Single-speed reduction gear ratio}
+  drivetrain_eff: {value: 0.93, unit: dimensionless, description: Combined gearbox & axle mechanical efficiency}
+
+equations:
+  - lhs: F_aero
+    rhs: "0.5 * rho_air_sl * drag_coeff * frontal_area * cruise_speed**2"
+    expected_unit: N
+    standard_ref: SAE J2263
+  - lhs: F_grade_roll
+    rhs: "vehicle_mass * g0 * (rolling_coeff * cos(grade_angle) + sin(grade_angle))"
+    expected_unit: N
+    standard_ref: ISO 8715
+  - lhs: F_total
+    rhs: "F_aero + F_grade_roll"
+    expected_unit: N
+    standard_ref: ISO 8715
+  - lhs: wheel_torque_nm
+    rhs: "F_total * wheel_radius"
+    expected_unit: "N * m"
+    standard_ref: ISO 80000-4
+  - lhs: motor_torque_req_nm
+    rhs: "wheel_torque_nm / (gear_ratio * drivetrain_eff)"
+    expected_unit: "N * m"
+    standard_ref: IEC 60034
+  - lhs: motor_power_req_kw
+    rhs: "(F_total * cruise_speed) / drivetrain_eff"
+    expected_unit: kW
+    standard_ref: ISO 8715
+
+catalog_constraints:
+  - name: Continuous Shaft Power Sufficiency
+    rejection_type: Insufficient Continuous Power
+    expression: "comp.cont_power_kw >= sys.motor_power_req_kw"
+    reason: "Motor continuous power ({comp.cont_power_kw} kW) < grade traction demand ({sys.motor_power_req_kw} kW)"
+  - name: Continuous Shaft Torque Sufficiency
+    rejection_type: Insufficient Shaft Torque
+    expression: "comp.cont_torque_nm >= sys.motor_torque_req_nm"
+    reason: "Motor continuous torque ({comp.cont_torque_nm} N*m) < required torque ({sys.motor_torque_req_nm} N*m)"
+
+mcda_criteria:
+  - {name: mass_kg, direction: minimize, weight: 0.25, unit: kg}
+  - {name: efficiency_pct, direction: maximize, weight: 0.35, unit: "%"}
+  - {name: cost_usd, direction: minimize, weight: 0.25, unit: USD}
+  - {name: rare_earth_risk, direction: minimize, weight: 0.15, unit: index}
+
+fmeca_rules:
+  - failure_mode_name: PMSM Stator Winding Insulation Thermal Breakdown & Magnet Demagnetization
+    source_component: TractionMotorStator
+    affected_port: shaftTorqueOut
+    stress_expr: "sys.motor_power_req_kw"
+    limit_expr: "comp.cont_power_kw"
+    mode: upper_limit
+    base_severity: 9
+    detection: 2
+    unit: kW
+    mitigation: Increase oil-spray stator cooling flow or select higher continuous-rated SiC drive unit
+  - failure_mode_name: Reduction Gearbox Tooth Root Bending Fatigue
+    source_component: ReductionGearbox
+    affected_port: axleTorqueOut
+    stress_expr: "sys.motor_torque_req_nm"
+    limit_expr: "comp.cont_torque_nm"
+    mode: upper_limit
+    base_severity: 8
+    detection: 4
+    unit: "N * m"
+    mitigation: Shot-peen helical gear teeth and enforce inverter torque-ripple harmonic suppression
+
+port_connections:
+  - {from_component: TractionMotorStator, from_port: shaftTorqueOut, to_component: ReductionGearbox, to_port: inputShaftIn, propagation_effect: Loss of propulsion torque on incline (ISO 26262 ASIL-C limp-home)}
+  - {from_component: ReductionGearbox, from_port: axleTorqueOut, to_component: DriveWheels, to_port: hubIn, propagation_effect: Sudden axle lockup or zero tractive effort}
+
+rflp_templates:
+  - trace_id: RFLP-DRV-01
+    requirement: "Sustained Tractive Force >= {sys.F_total} N at {sys.cruise_speed} m/s on Grade"
+    functional: Electromagnetic Torque Generation & Field-Oriented Control (FOC)
+    logical: SiCInverter + TractionMotorStator
+  - trace_id: RFLP-DRV-02
+    requirement: "Continuous Motor Power >= {sys.motor_power_req_kw} kW & Torque >= {sys.motor_torque_req_nm} N*m"
+    functional: Mechanical Speed Reduction & Torque Multiplication
+    logical: ReductionGearbox -> DifferentialAxle
+
+catalog:
+  - {name: Bosch eAxle Gen4 150SiC, cont_power_kw: 95.0, peak_power_kw: 160.0, cont_torque_nm: 195.0, mass_kg: 74.0, efficiency_pct: 96.2, cost_usd: 3650.0, rare_earth_risk: Med}
+  - {name: Lucid DriveUnit Compact 220, cont_power_kw: 145.0, peak_power_kw: 310.0, cont_torque_nm: 260.0, mass_kg: 68.0, efficiency_pct: 97.1, cost_usd: 5400.0, rare_earth_risk: Med}
+  - {name: ZF CeTrax Lite 110, cont_power_kw: 85.0, peak_power_kw: 140.0, cont_torque_nm: 180.0, mass_kg: 82.0, efficiency_pct: 94.8, cost_usd: 2950.0, rare_earth_risk: Low}
+  - {name: BorgWarner iDM220-SiC, cont_power_kw: 115.0, peak_power_kw: 210.0, cont_torque_nm: 230.0, mass_kg: 79.0, efficiency_pct: 96.5, cost_usd: 3900.0, rare_earth_risk: Low}
+  - {name: Valeo EESM-FreeRareEarth 130, cont_power_kw: 105.0, peak_power_kw: 185.0, cont_torque_nm: 215.0, mass_kg: 86.0, efficiency_pct: 95.6, cost_usd: 3400.0, rare_earth_risk: Low}
+  - {name: Compact AGV ServoDrive 45, cont_power_kw: 45.0, peak_power_kw: 75.0, cont_torque_nm: 95.0, mass_kg: 38.0, efficiency_pct: 95.0, cost_usd: 1850.0, rare_earth_risk: High}

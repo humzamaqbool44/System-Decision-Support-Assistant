@@ -1,0 +1,99 @@
+domain_id: battery_ess
+name: Grid & Microgrid Battery Energy Storage System (BESS)
+standard: IEEE 1547 / UL 9540A / IEC 62619
+component_category: Modular Battery Rack
+description: Deterministic sizing of usable vs nominal storage capacity, C-rate discharge limits, bus current, thermal Ohmic loss, and UL 9540A safety margin.
+
+default_inputs:
+  backup_power_kw: {value: 60.0, unit: kW, description: Continuous required AC/DC discharge power}
+  backup_duration_h: {value: 4.0, unit: hr, description: Required autonomy duration at rated backup power}
+  depth_of_discharge: {value: 0.90, unit: dimensionless, description: Maximum allowable Depth of Discharge (DoD)}
+  round_trip_eff: {value: 0.92, unit: dimensionless, description: System round-trip efficiency}
+  bus_voltage_v: {value: 800.0, unit: V, description: Nominal DC link voltage}
+  pack_internal_res_mohm: {value: 35.0, unit: milliohm, description: Equivalent pack internal DC resistance}
+
+equations:
+  - lhs: usable_energy_kwh
+    rhs: "backup_power_kw * backup_duration_h"
+    expected_unit: kWh
+    standard_ref: IEEE 1547
+  - lhs: required_nominal_kwh
+    rhs: "usable_energy_kwh / (depth_of_discharge * sqrt(round_trip_eff))"
+    expected_unit: kWh
+    standard_ref: IEC 62619
+  - lhs: discharge_current_a
+    rhs: "backup_power_kw / bus_voltage_v"
+    expected_unit: A
+    standard_ref: IEC 60050
+  - lhs: joule_heat_loss_kw
+    rhs: "discharge_current_a**2 * pack_internal_res_mohm"
+    expected_unit: kW
+    standard_ref: UL 9540A Thermal
+
+catalog_constraints:
+  - name: Minimum Nominal Energy Capacity
+    rejection_type: Undersized Energy Capacity
+    expression: "comp.nominal_kwh >= sys.required_nominal_kwh"
+    reason: "Rack capacity ({comp.nominal_kwh} kWh) < required gross capacity ({sys.required_nominal_kwh} kWh)"
+  - name: Continuous Power Rating
+    rejection_type: Discharge Power Exceeded
+    expression: "comp.max_power_kw >= sys.backup_power_kw"
+    reason: "Rack max continuous power ({comp.max_power_kw} kW) < demand ({sys.backup_power_kw} kW)"
+  - name: Maximum Oversize Cap
+    rejection_type: Grossly Oversized Rack
+    expression: "comp.nominal_kwh <= sys.required_nominal_kwh * 3.0"
+    reason: "Utility container ({comp.nominal_kwh} kWh) > 3x required capacity ({sys.required_nominal_kwh} kWh)"
+
+mcda_criteria:
+  - {name: cost_usd, direction: minimize, weight: 0.30, unit: USD}
+  - {name: cycle_life, direction: maximize, weight: 0.30, unit: cycles}
+  - {name: round_trip_eff_pct, direction: maximize, weight: 0.20, unit: "%"}
+  - {name: thermal_runaway_risk, direction: minimize, weight: 0.20, unit: index}
+
+fmeca_rules:
+  - failure_mode_name: Cell C-Rate Over-Discharge & Lithium Plating
+    source_component: BatteryCellStack
+    affected_port: dcPowerOut
+    stress_expr: "sys.backup_power_kw"
+    limit_expr: "comp.max_power_kw"
+    mode: upper_limit
+    base_severity: 9
+    detection: 3
+    unit: kW
+    mitigation: Add parallel battery rack or enforce BMS dynamic current derating
+  - failure_mode_name: UL 9540A Cell-to-Cell Thermal Propagation
+    source_component: ThermalCoolingPlate
+    affected_port: coolantOut
+    stress_expr: "sys.joule_heat_loss_kw"
+    limit_expr: "comp.cooling_capacity_kw"
+    mode: upper_limit
+    base_severity: 10
+    detection: 3
+    unit: kW
+    mitigation: Upgrade liquid chiller capacity and install cell-level aerogel thermal barriers
+
+port_connections:
+  - {from_component: ThermalCoolingPlate, from_port: coolantOut, to_component: BatteryCellStack, to_port: thermalInterface, propagation_effect: Cell temperature > 60 degC triggering BMS contactor trip or venting}
+  - {from_component: BatteryCellStack, from_port: dcPowerOut, to_component: HybridPCSInverter, to_port: dcBusIn, propagation_effect: Loss of microgrid black-start & backup bus collapse}
+
+rflp_templates:
+  - trace_id: RFLP-BESS-01
+    requirement: "Gross Capacity >= {sys.required_nominal_kwh} kWh for {sys.usable_energy_kwh} kWh usable"
+    functional: Electrochemical Energy Buffering & DoD Management
+    logical: BatteryCellStack + SoCEstimatorBMS
+  - trace_id: RFLP-BESS-02
+    requirement: "Continuous Discharge Current {sys.discharge_current_a} A within C-Rate Envelope"
+    functional: High-Voltage DC Bus Current Regulation
+    logical: HVDCContactorBox -> HybridPCSInverter
+  - trace_id: RFLP-BESS-03
+    requirement: "Reject >= {sys.joule_heat_loss_kw} kW Ohmic Heat (UL 9540A Safety)"
+    functional: Active Liquid Thermal Management & Gas Off-Gas Detection
+    logical: ThermalCoolingPlate + SafetyBMS
+
+catalog:
+  - {name: BYD Cube T280 LFP, chemistry: LFP, nominal_kwh: 280.0, max_power_kw: 140.0, cooling_capacity_kw: 4.5, cycle_life: 8000, round_trip_eff_pct: 94.2, cost_usd: 68000.0, thermal_runaway_risk: Low}
+  - {name: Tesla Megapack MiniRack 300, chemistry: LFP, nominal_kwh: 310.0, max_power_kw: 155.0, cooling_capacity_kw: 6.0, cycle_life: 7500, round_trip_eff_pct: 93.8, cost_usd: 74000.0, thermal_runaway_risk: Low}
+  - {name: CATL EnerOne 372 LFP, chemistry: LFP, nominal_kwh: 372.7, max_power_kw: 186.0, cooling_capacity_kw: 5.5, cycle_life: 9000, round_trip_eff_pct: 94.8, cost_usd: 79000.0, thermal_runaway_risk: Low}
+  - {name: Samsung SDI E3-R135 NMC, chemistry: NMC, nominal_kwh: 135.0, max_power_kw: 135.0, cooling_capacity_kw: 3.2, cycle_life: 4500, round_trip_eff_pct: 95.5, cost_usd: 41000.0, thermal_runaway_risk: High}
+  - {name: Fluence Gridstack Pro 290, chemistry: LFP, nominal_kwh: 290.0, max_power_kw: 95.0, cooling_capacity_kw: 5.0, cycle_life: 8200, round_trip_eff_pct: 94.0, cost_usd: 71000.0, thermal_runaway_risk: Low}
+  - {name: Sungrow PowerTitan 2200, chemistry: LFP, nominal_kwh: 2200.0, max_power_kw: 1100.0, cooling_capacity_kw: 30.0, cycle_life: 8500, round_trip_eff_pct: 94.5, cost_usd: 420000.0, thermal_runaway_risk: Low}

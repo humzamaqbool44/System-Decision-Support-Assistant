@@ -1,0 +1,107 @@
+domain_id: thermal_fluid
+name: Industrial Hydraulic Pumping, Cooling Loop & Cavitation Engineering
+standard: ISO 9906 / ISO 5167 / ASME B31.3
+component_category: Centrifugal Process & Coolant Pump
+description: Pipe flow velocity, Reynolds turbulent regime, Darcy-Weisbach frictional + static pressure head, hydraulic shaft power, thermal cooling delta-T, and NPSH cavitation prevention.
+
+default_inputs:
+  flow_rate_m3h: {value: 50.0, unit: "m**3 / hr", description: Volumetric liquid coolant/water flow rate}
+  pipe_diameter_mm: {value: 80.0, unit: mm, description: Internal pipe hydraulic diameter}
+  pipe_length_m: {value: 140.0, unit: m, description: Equivalent total loop pipe length}
+  darcy_friction: {value: 0.019, unit: dimensionless, description: Darcy-Weisbach friction factor}
+  static_head_m: {value: 15.0, unit: m, description: Net vertical elevation static lift}
+  heat_load_kw: {value: 220.0, unit: kW, description: Thermal process heat rejected into coolant loop}
+  npsh_available_m: {value: 4.5, unit: m, description: Net Positive Suction Head Available (NPSHa) at pump inlet}
+
+equations:
+  - lhs: flow_velocity_ms
+    rhs: "flow_rate_m3h / (pi * (pipe_diameter_mm / 2)**2)"
+    expected_unit: "m / s"
+    standard_ref: ISO 5167 Continuity
+  - lhs: reynolds_num
+    rhs: "(rho_water * flow_velocity_ms * pipe_diameter_mm) / mu_water"
+    expected_unit: dimensionless
+    standard_ref: ISO 5167 Reynolds
+  - lhs: dp_friction_bar
+    rhs: "darcy_friction * (pipe_length_m / pipe_diameter_mm) * 0.5 * rho_water * flow_velocity_ms**2"
+    expected_unit: bar
+    standard_ref: Darcy-Weisbach
+  - lhs: dp_total_bar
+    rhs: "dp_friction_bar + rho_water * g0 * static_head_m"
+    expected_unit: bar
+    standard_ref: Bernoulli Extended Energy Eq
+  - lhs: total_head_m
+    rhs: "dp_total_bar / (rho_water * g0)"
+    expected_unit: m
+    standard_ref: ISO 9906
+  - lhs: hydraulic_power_kw
+    rhs: "flow_rate_m3h * dp_total_bar"
+    expected_unit: kW
+    standard_ref: ISO 9906
+  - lhs: coolant_delta_T_K
+    rhs: "heat_load_kw / (rho_water * flow_rate_m3h * cp_water)"
+    expected_unit: K
+    standard_ref: First Law Steady-Flow Energy
+
+catalog_constraints:
+  - name: Rated Head Sufficiency
+    rejection_type: Insufficient Discharge Head
+    expression: "comp.max_head_m >= sys.total_head_m"
+    reason: "Pump max head ({comp.max_head_m} m) < system dynamic head ({sys.total_head_m} m)"
+  - name: Volumetric Flow Capacity
+    rejection_type: Insufficient Flow Rate
+    expression: "comp.max_flow_m3h >= sys.flow_rate_m3h"
+    reason: "Pump max flow ({comp.max_flow_m3h} m3/h) < required {sys.flow_rate_m3h} m3/h"
+  - name: Suction Cavitation Margin (NPSHa >= NPSHr + 0.5m)
+    rejection_type: Impeller Cavitation Risk
+    expression: "comp.npsh_req_m + 0.5 <= sys.npsh_available_m"
+    reason: "Pump NPSHr + 0.5m margin ({comp.npsh_req_m} + 0.5 m) exceeds NPSHa ({sys.npsh_available_m} m)"
+
+mcda_criteria:
+  - {name: efficiency_pct, direction: maximize, weight: 0.35, unit: "%"}
+  - {name: cost_usd, direction: minimize, weight: 0.25, unit: USD}
+  - {name: npsh_req_m, direction: minimize, weight: 0.20, unit: m}
+  - {name: mtbf_hours, direction: maximize, weight: 0.20, unit: hr}
+
+fmeca_rules:
+  - failure_mode_name: Suction Impeller Vapor Cavitation & Pitting Erosion
+    source_component: CentrifugalPump
+    affected_port: pressurizedCoolantOut
+    stress_expr: "comp.npsh_req_m + 0.5"
+    limit_expr: "sys.npsh_available_m"
+    mode: upper_limit
+    base_severity: 9
+    detection: 4
+    unit: m
+    mitigation: Increase suction tank pressurization, lower pump elevation, or install inducer stage
+  - failure_mode_name: Discharge Shutoff Head Seal Overpressure
+    source_component: CentrifugalPump
+    affected_port: pressurizedCoolantOut
+    stress_expr: "sys.total_head_m"
+    limit_expr: "comp.max_head_m"
+    mode: upper_limit
+    base_severity: 7
+    detection: 2
+    unit: m
+    mitigation: Add VFD speed regulation and ASME pressure relief bypass valve
+
+port_connections:
+  - {from_component: CentrifugalPump, from_port: pressurizedCoolantOut, to_component: PlateHeatExchanger, to_port: coldSideIn, propagation_effect: Loss of coolant flow causing process reactor thermal excursion}
+
+rflp_templates:
+  - trace_id: RFLP-THM-01
+    requirement: "Deliver {sys.flow_rate_m3h} m3/h across {sys.total_head_m} m Total Head ({sys.dp_total_bar} bar)"
+    functional: Continuous Hydraulic Pressurization & VFD Flow Control
+    logical: CentrifugalPump + VFDController
+  - trace_id: RFLP-THM-02
+    requirement: "Prevent Cavitation (NPSHa = {sys.npsh_available_m} m) & Reject {sys.heat_load_kw} kW (dT={sys.coolant_delta_T_K} K)"
+    functional: Suction Pressure Integrity & Sensible Heat Transport
+    logical: SuctionHeader -> CentrifugalPump -> PlateHeatExchanger
+
+catalog:
+  - {name: Grundfos NK 65-200, max_flow_m3h: 85.0, max_head_m: 48.0, npsh_req_m: 2.8, efficiency_pct: 81.5, cost_usd: 4200.0, mtbf_hours: 45000}
+  - {name: KSB Etanorm 80-250, max_flow_m3h: 110.0, max_head_m: 62.0, npsh_req_m: 3.2, efficiency_pct: 83.2, cost_usd: 4950.0, mtbf_hours: 52000}
+  - {name: Sulzer CPT Process 65, max_flow_m3h: 95.0, max_head_m: 55.0, npsh_req_m: 2.3, efficiency_pct: 84.0, cost_usd: 6100.0, mtbf_hours: 60000}
+  - {name: Wilo CronoNorm NL 50, max_flow_m3h: 42.0, max_head_m: 35.0, npsh_req_m: 2.5, efficiency_pct: 78.0, cost_usd: 2900.0, mtbf_hours: 38000}
+  - {name: Xylem Lowara e-NSC 80, max_flow_m3h: 90.0, max_head_m: 44.0, npsh_req_m: 4.3, efficiency_pct: 82.0, cost_usd: 3850.0, mtbf_hours: 44000}
+  - {name: Flowserve Durco Mark3, max_flow_m3h: 75.0, max_head_m: 24.0, npsh_req_m: 2.1, efficiency_pct: 79.5, cost_usd: 5100.0, mtbf_hours: 55000}

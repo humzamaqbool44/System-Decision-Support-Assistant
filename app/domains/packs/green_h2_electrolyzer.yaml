@@ -1,0 +1,110 @@
+domain_id: green_h2_electrolyzer
+name: Industrial Green Hydrogen PEM/Alkaline Electrolyzer Plant Engineering
+standard: ISO 22734 / Faraday Law of Electrolysis / IEC 60079
+component_category: Modular Hydrogen Electrolyzer Stack Skid
+description: Faraday electrochemical H2 molar/mass production, DC/AC specific energy (kWh/kg H2), exothermic stack waste heat cooling flow, and H2-in-O2 LEL crossover safety FMECA.
+
+default_inputs:
+  target_h2_rate_kgh: {value: 22.0, unit: "kg / hr", description: Target pure hydrogen mass production rate}
+  faradaic_eff: {value: 0.98, unit: dimensionless, description: Stack Faradaic current efficiency}
+  cell_operating_voltage: {value: 1.86, unit: V, description: Mean single-cell operating voltage at nominal load}
+  thermoneutral_voltage: {value: 1.481, unit: V, description: HHV thermoneutral electrolysis voltage (25 degC)}
+  molar_mass_h2: {value: 2.016, unit: "g / mol", description: Molecular weight of diatomic H2}
+  rectifier_eff: {value: 0.96, unit: dimensionless, description: Thyristor/IGBT AC-to-DC rectifier efficiency}
+  cooling_water_dt: {value: 10.0, unit: K, description: Allowable stack closed-loop deionized cooling delta-T}
+
+equations:
+  - lhs: molar_h2_rate_mols
+    rhs: "target_h2_rate_kgh / molar_mass_h2"
+    expected_unit: "mol / s"
+    standard_ref: Stoichiometric Mass Balance
+  - lhs: total_cell_current_ka
+    rhs: "(2 * F_faraday * molar_h2_rate_mols) / faradaic_eff"
+    expected_unit: kA
+    standard_ref: Faraday Law of Electrolysis
+  - lhs: dc_stack_power_mw
+    rhs: "total_cell_current_ka * cell_operating_voltage"
+    expected_unit: MW
+    standard_ref: ISO 22734 Stack Power
+  - lhs: ac_plant_power_mw
+    rhs: "dc_stack_power_mw / rectifier_eff"
+    expected_unit: MW
+    standard_ref: Plant Grid Interconnection
+  - lhs: waste_heat_kw
+    rhs: "total_cell_current_ka * (cell_operating_voltage - thermoneutral_voltage)"
+    expected_unit: kW
+    standard_ref: Electrochemical Overpotential Heat Balance
+  - lhs: specific_energy_kwh_kg
+    rhs: "ac_plant_power_mw / target_h2_rate_kgh"
+    expected_unit: "kWh / kg"
+    standard_ref: ISO 22734 Specific Energy Consumption
+  - lhs: cooling_flow_m3h
+    rhs: "waste_heat_kw / (rho_water * cp_water * cooling_water_dt)"
+    expected_unit: "m**3 / hr"
+    standard_ref: Stack Thermal Balance
+
+catalog_constraints:
+  - name: Stack AC Power & H2 Capacity Sufficiency
+    rejection_type: Insufficient Stack Power Rating
+    expression: "comp.rated_power_mw >= sys.ac_plant_power_mw"
+    reason: "Electrolyzer skid rating ({comp.rated_power_mw} MW) < required {sys.ac_plant_power_mw} MW for {sys.target_h2_rate_kgh} kg/h"
+  - name: Integrated Heat Exchanger Capacity
+    rejection_type: Insufficient Stack Cooling Skid
+    expression: "comp.cooling_skid_kw >= sys.waste_heat_kw"
+    reason: "Integrated cooling capacity ({comp.cooling_skid_kw} kW) < exothermic waste heat ({sys.waste_heat_kw} kW)"
+  - name: Turndown Oversize Limit
+    rejection_type: Minimum Turndown Ratio Violated
+    expression: "comp.rated_power_mw <= sys.ac_plant_power_mw * 3.0"
+    reason: "Utility plant ({comp.rated_power_mw} MW) > 3x load ({sys.ac_plant_power_mw} MW), risking H2-in-O2 crossover at low load"
+
+mcda_criteria:
+  - {name: capex_kusd, direction: minimize, weight: 0.30, unit: kUSD}
+  - {name: stack_lifetime_hr, direction: maximize, weight: 0.30, unit: hr}
+  - {name: system_eff_lhv_pct, direction: maximize, weight: 0.25, unit: "%"}
+  - {name: iridium_pgm_risk, direction: minimize, weight: 0.15, unit: index}
+
+fmeca_rules:
+  - failure_mode_name: Membrane Pinholing & H2-in-O2 Explosive Crossover (>2% LEL)
+    source_component: PEMElectrolyzerStack
+    affected_port: h2GasOut
+    stress_expr: "sys.ac_plant_power_mw"
+    limit_expr: "comp.rated_power_mw"
+    mode: upper_limit
+    base_severity: 10
+    detection: 2
+    unit: MW
+    mitigation: Install SIL-3 catalytic recombiners and dual redundant gas chromatograph 2% H2-in-O2 trip interlocks
+  - failure_mode_name: Proton-Exchange Membrane Thermal Dehydration (>80 degC)
+    source_component: DeionizedCoolingLoop
+    affected_port: stackCoolantOut
+    stress_expr: "sys.waste_heat_kw"
+    limit_expr: "comp.cooling_skid_kw"
+    mode: upper_limit
+    base_severity: 8
+    detection: 3
+    unit: kW
+    mitigation: Upsize plate heat exchanger and maintain DI water conductivity < 0.1 uS/cm
+
+port_connections:
+  - {from_component: DeionizedCoolingLoop, from_port: stackCoolantOut, to_component: PEMElectrolyzerStack, to_port: thermalJacketIn, propagation_effect: Accelerated fluoride membrane thinning & gas crossover trip}
+  - {from_component: PEMElectrolyzerStack, from_port: h2GasOut, to_component: H2PurificationDryer, to_port: wetH2In, propagation_effect: Emergency nitrogen purge & 30-bar buffer compressor shutdown}
+
+rflp_templates:
+  - trace_id: RFLP-H2-01
+    requirement: "Produce {sys.target_h2_rate_kgh} kg/h H2 ({sys.ac_plant_power_mw} MW AC, {sys.specific_energy_kwh_kg} kWh/kg)"
+    functional: Faraday Water Electrolysis & Rectified HVDC Current Control
+    logical: ThyristorRectifier -> PEMElectrolyzerStack
+    physical_template: "{comp.name} ({comp.rated_power_mw} MW, {comp.output_pressure_bar} bar)"
+  - trace_id: RFLP-H2-02
+    requirement: "Reject {sys.waste_heat_kw} kW Stack Heat ({sys.cooling_flow_m3h} m3/h DI Water Flow)"
+    functional: Closed-Loop Deionized Thermal Regulation & Gas-Liquid Separation
+    logical: DeionizedCoolingLoop + O2H2Separator
+    physical_template: "{comp.name} Cooling Skid ({comp.cooling_skid_kw} kW capacity)"
+
+catalog:
+  - {name: Siemens Energy Silyzer 200-1.25MW, rated_power_mw: 1.25, cooling_skid_kw: 380.0, output_pressure_bar: 35.0, stack_lifetime_hr: 80000, system_eff_lhv_pct: 66.5, capex_kusd: 1180.0, iridium_pgm_risk: Med}
+  - {name: Nel Hydrogen MC250-1.25MW PEM, rated_power_mw: 1.25, cooling_skid_kw: 350.0, output_pressure_bar: 30.0, stack_lifetime_hr: 75000, system_eff_lhv_pct: 65.8, capex_kusd: 1090.0, iridium_pgm_risk: Med}
+  - {name: Cummins HyLYZER 300-1.5MW, rated_power_mw: 1.50, cooling_skid_kw: 440.0, output_pressure_bar: 30.0, stack_lifetime_hr: 78000, system_eff_lhv_pct: 67.2, capex_kusd: 1290.0, iridium_pgm_risk: Med}
+  - {name: Sunfire Hylink Alkaline 2.0MW, rated_power_mw: 2.00, cooling_skid_kw: 560.0, output_pressure_bar: 30.0, stack_lifetime_hr: 90000, system_eff_lhv_pct: 64.5, capex_kusd: 1350.0, iridium_pgm_risk: Low}
+  - {name: Plug Power EX-425D-1.0MW, rated_power_mw: 1.00, cooling_skid_kw: 260.0, output_pressure_bar: 40.0, stack_lifetime_hr: 68000, system_eff_lhv_pct: 64.0, capex_kusd: 940.0, iridium_pgm_risk: High}
+  - {name: Thyssenkrupp Nucera Scalum 20MW, rated_power_mw: 20.0, cooling_skid_kw: 5500.0, output_pressure_bar: 15.0, stack_lifetime_hr: 95000, system_eff_lhv_pct: 66.0, capex_kusd: 14500.0, iridium_pgm_risk: Low}

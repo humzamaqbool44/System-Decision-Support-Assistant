@@ -1,0 +1,112 @@
+domain_id: uav_aerospace_drone
+name: Autonomous Heavy-Lift Multi-Rotor & eVTOL Cargo UAV Engineering
+standard: EASA SC-VTOL / Rankine-Froude Actuator-Disk Theory
+component_category: Heavy-Lift Brushless Propulsion Pod Set (6x Hexacopter)
+description: Hover actuator-disk aerodynamic power, electrical bus draw, EASA 2.0x thrust-to-weight safety authority, Wh endurance budget, and ESC/motor thermal loss FMECA.
+
+default_inputs:
+  payload_mass: {value: 12.0, unit: kg, description: Useful mission cargo + sensor gimbal mass}
+  frame_avionics_mass: {value: 15.0, unit: kg, description: Carbon-fiber airframe, landing gear & flight computer mass}
+  battery_mass: {value: 14.0, unit: kg, description: Solid-state / LiPo HV traction battery pack mass}
+  num_rotors: {value: 6.0, unit: dimensionless, description: Number of coaxial or planar propulsion rotors}
+  prop_diameter: {value: 0.72, unit: m, description: Individual carbon propeller diameter}
+  figure_of_merit: {value: 0.72, unit: dimensionless, description: Rotor aerodynamic hover Figure of Merit (FM)}
+  motor_esc_eff: {value: 0.86, unit: dimensionless, description: Combined BLDC motor + FOC ESC electrical efficiency}
+  flight_time_req_min: {value: 32.0, unit: min, description: Required hover-equivalent mission endurance}
+  battery_specific_energy: {value: 220.0, unit: "Wh / kg", description: Gravimetric cell/pack energy density}
+
+equations:
+  - lhs: total_takeoff_mass_kg
+    rhs: "payload_mass + frame_avionics_mass + battery_mass"
+    expected_unit: kg
+    standard_ref: EASA SC-VTOL Mass Budget
+  - lhs: hover_thrust_req_n
+    rhs: "total_takeoff_mass_kg * g0"
+    expected_unit: N
+    standard_ref: Vertical Equilibrium
+  - lhs: min_peak_thrust_n
+    rhs: "hover_thrust_req_n * 2.0"
+    expected_unit: N
+    standard_ref: EASA 2.0x Control & Motor-Out Authority
+  - lhs: total_disk_area_m2
+    rhs: "num_rotors * pi * (prop_diameter / 2)**2"
+    expected_unit: "m**2"
+    standard_ref: Rotor Disk Geometry
+  - lhs: aero_hover_power_kw
+    rhs: "hover_thrust_req_n**1.5 / (figure_of_merit * sqrt(2 * rho_air_sl * total_disk_area_m2))"
+    expected_unit: kW
+    standard_ref: Rankine-Froude Momentum Theory
+  - lhs: elec_hover_power_kw
+    rhs: "aero_hover_power_kw / motor_esc_eff"
+    expected_unit: kW
+    standard_ref: Propulsion Bus Power Balance
+  - lhs: energy_required_wh
+    rhs: "(elec_hover_power_kw * flight_time_req_min) / 0.80"
+    expected_unit: Wh
+    standard_ref: 80% Usable DoD Reserve Sizing
+  - lhs: pack_energy_avail_wh
+    rhs: "battery_mass * battery_specific_energy"
+    expected_unit: Wh
+    standard_ref: Gravimetric Pack Capacity
+
+catalog_constraints:
+  - name: EASA 2.0x Peak Thrust Authority
+    rejection_type: Insufficient Thrust-to-Weight (<2.0)
+    expression: "comp.max_total_thrust_n >= sys.min_peak_thrust_n"
+    reason: "Propulsion set peak thrust ({comp.max_total_thrust_n} N) < 2.0x MTOW requirement ({sys.min_peak_thrust_n} N)"
+  - name: Continuous Hover Power Rating
+    rejection_type: ESC/Stator Continuous Thermal Overload
+    expression: "comp.cont_power_cap_kw >= sys.elec_hover_power_kw"
+    reason: "Continuous power rating ({comp.cont_power_cap_kw} kW) < hover electrical power ({sys.elec_hover_power_kw} kW)"
+
+mcda_criteria:
+  - {name: pod_set_mass_kg, direction: minimize, weight: 0.35, unit: kg}
+  - {name: specific_thrust_g_w, direction: maximize, weight: 0.30, unit: g/W}
+  - {name: cost_usd, direction: minimize, weight: 0.20, unit: USD}
+  - {name: mtbf_flight_hours, direction: maximize, weight: 0.15, unit: hr}
+
+fmeca_rules:
+  - failure_mode_name: Single-Rotor Loss Asymmetric Yaw/Roll Saturation
+    source_component: HexRotorPropulsionArray
+    affected_port: liftForceOut
+    stress_expr: "sys.min_peak_thrust_n"
+    limit_expr: "comp.max_total_thrust_n"
+    mode: upper_limit
+    base_severity: 10
+    detection: 2
+    unit: N
+    mitigation: Enforce >= 2.2x thrust-to-weight ratio on hexacopter mixer for motor-out survivability
+  - failure_mode_name: Mission Endurance Battery Depletion Before RTL Landing
+    source_component: HVTractionBattery
+    affected_port: hvBusOut
+    stress_expr: "sys.energy_required_wh"
+    limit_expr: "sys.pack_energy_avail_wh"
+    mode: upper_limit
+    base_severity: 9
+    detection: 2
+    unit: Wh
+    mitigation: Reduce hover disk loading with larger propellers or upgrade to 260 Wh/kg semi-solid Li-Si pack
+
+port_connections:
+  - {from_component: HVTractionBattery, from_port: hvBusOut, to_component: HexRotorPropulsionArray, to_port: escBusIn, propagation_effect: Low-voltage ESC brownout & forced autorotation/ballistic parachute deploy}
+  - {from_component: HexRotorPropulsionArray, from_port: liftForceOut, to_component: AirframeFlightControl, to_port: wrenchIn, propagation_effect: Loss of attitude stabilization & uncontrolled descent}
+
+rflp_templates:
+  - trace_id: RFLP-UAV-01
+    requirement: "MTOW {sys.total_takeoff_mass_kg} kg -> Hover {sys.hover_thrust_req_n} N & Peak Thrust >= {sys.min_peak_thrust_n} N"
+    functional: Multi-Rotor Lift Generation & Motor-Out Fault-Tolerant Control
+    logical: FlightControllerMixer -> HexRotorPropulsionArray
+    physical_template: "{comp.name} (Peak Thrust={comp.max_total_thrust_n} N, Set Mass={comp.pod_set_mass_kg} kg)"
+  - trace_id: RFLP-UAV-02
+    requirement: "Sustain {sys.elec_hover_power_kw} kW Hover Draw ({sys.energy_required_wh} Wh vs {sys.pack_energy_avail_wh} Wh Pack)"
+    functional: High-Voltage DC Power Delivery & State-of-Energy RTL Protection
+    logical: HVTractionBattery -> FOC_ESC_Bus
+    physical_template: "HV Pack ({sys.pack_energy_avail_wh} Wh) + {comp.name} ({comp.cont_power_cap_kw} kW cont.)"
+
+catalog:
+  - {name: T-Motor U11-II HeavyHex Set, max_total_thrust_n: 980.0, cont_power_cap_kw: 7.8, pod_set_mass_kg: 5.4, specific_thrust_g_w: 9.6, cost_usd: 2650.0, mtbf_flight_hours: 1800}
+  - {name: MAD M30C Pro-Cargo 6x Set, max_total_thrust_n: 1180.0, cont_power_cap_kw: 9.6, pod_set_mass_kg: 6.6, specific_thrust_g_w: 9.2, cost_usd: 3100.0, mtbf_flight_hours: 2200}
+  - {name: KDE Direct 8218XF Aerospace 6x, max_total_thrust_n: 1350.0, cont_power_cap_kw: 11.5, pod_set_mass_kg: 7.2, specific_thrust_g_w: 9.8, cost_usd: 4800.0, mtbf_flight_hours: 3500}
+  - {name: Maxon EC-Frameless Aviation 6x, max_total_thrust_n: 1120.0, cont_power_cap_kw: 9.2, pod_set_mass_kg: 5.8, specific_thrust_g_w: 10.1, cost_usd: 5400.0, mtbf_flight_hours: 4200}
+  - {name: Hobbywing X6-Light AgSet, max_total_thrust_n: 680.0, cont_power_cap_kw: 4.8, pod_set_mass_kg: 4.1, specific_thrust_g_w: 8.9, cost_usd: 1450.0, mtbf_flight_hours: 1200}
+  - {name: Safran ENGINeUS LightPod 6x, max_total_thrust_n: 1600.0, cont_power_cap_kw: 14.0, pod_set_mass_kg: 8.9, specific_thrust_g_w: 9.5, cost_usd: 6900.0, mtbf_flight_hours: 5000}
