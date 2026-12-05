@@ -18,7 +18,7 @@ from app.core.safe_expr import safe_eval_expr
 from app.core.universal_fmeca import run_universal_fmeca
 from app.core.universal_mcda import run_universal_mcda
 from app.core.universal_solver import parse_quantity, solve_universal_physics
-from app.domains.registry import get_domain_pack
+from app.domains.registry import get_domain_pack, normalize_domain_inputs
 from app.schemas.universal_models import (
     CriterionSpec,
     DomainPackEvaluateParams,
@@ -52,11 +52,13 @@ def evaluate_domain_pack(params: DomainPackEvaluateParams) -> Dict[str, Any]:
     # 1. Merge user overrides with pack default_inputs while preserving physical units
     knowns: Dict[str, Any] = {}
     numeric_sys_scope: Dict[str, Any] = {}
+    def_inputs = pack.get("default_inputs", {})
+    resolved_inputs = normalize_domain_inputs(params.domain_id, params.inputs, def_inputs)
 
-    for k, default_spec in pack.get("default_inputs", {}).items():
+    for k, default_spec in def_inputs.items():
         def_unit = default_spec.get("unit", "dimensionless")
-        if k in params.inputs:
-            raw_override = params.inputs[k]
+        if k in resolved_inputs:
+            raw_override = resolved_inputs[k]
             if isinstance(raw_override, (int, float)):
                 knowns[k] = QuantityInput(value=float(raw_override), unit=def_unit)
                 numeric_sys_scope[k] = round(float(raw_override), 4)
@@ -90,7 +92,16 @@ def evaluate_domain_pack(params: DomainPackEvaluateParams) -> Dict[str, Any]:
     # 3. Filter PLM catalog deterministically against all catalog_constraints
     viable_candidates: List[Dict[str, Any]] = []
     rejected_candidates: List[Dict[str, Any]] = []
-    safe_eval_base = {"__builtins__": {}, "abs": abs, "min": min, "max": max, "sqrt": math.sqrt}
+    safe_eval_base = {
+        "__builtins__": {},
+        "abs": abs,
+        "min": min,
+        "max": max,
+        "sqrt": math.sqrt,
+        "exp": math.exp,
+        "log": math.log,
+        "pi": math.pi,
+    }
 
     for comp in pack.get("catalog", []):
         eval_ns = {**safe_eval_base, "sys": _DotScope(numeric_sys_scope), "comp": _DotScope(comp)}

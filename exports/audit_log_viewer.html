@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SysPilot Audit Log Viewer</title>
+<style>
+:root {
+  --bg: #f8f9fa;
+  --surface: #ffffff;
+  --surface-alt: #f1f3f5;
+  --text: #212529;
+  --text-secondary: #6c757d;
+  --border: #dee2e6;
+  --accent: #0d6efd;
+  --accent-light: #e7f1ff;
+  --green: #198754;
+  --green-bg: #d1e7dd;
+  --red: #dc3545;
+  --red-bg: #f8d7da;
+  --yellow: #ffc107;
+  --yellow-bg: #fff3cd;
+  --phase-req: #6f42c1;
+  --phase-func: #0d6efd;
+  --phase-log: #fd7e14;
+  --phase-phys: #198754;
+  --chain-line: #adb5bd;
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --mono: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1a1d21;
+    --surface: #2b2f35;
+    --surface-alt: #343a40;
+    --text: #e9ecef;
+    --text-secondary: #adb5bd;
+    --border: #495057;
+    --accent: #6ea8fe;
+    --accent-light: #1a2744;
+    --green-bg: #0f3326;
+    --red-bg: #3d1519;
+    --yellow-bg: #3d3010;
+    --chain-line: #6c757d;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1a1d21;
+  --surface: #2b2f35;
+  --surface-alt: #343a40;
+  --text: #e9ecef;
+  --text-secondary: #adb5bd;
+  --border: #495057;
+  --accent: #6ea8fe;
+  --accent-light: #1a2744;
+  --green-bg: #0f3326;
+  --red-bg: #3d1519;
+  --yellow-bg: #3d3010;
+  --chain-line: #6c757d;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.container {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px 16px;
+}
+
+header {
+  margin-bottom: 24px;
+}
+header h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+header p {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+/* ── Integrity Banner ── */
+.integrity-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+.integrity-banner.intact {
+  background: var(--green-bg);
+  color: var(--green);
+  border: 1px solid var(--green);
+}
+.integrity-banner.broken {
+  background: var(--red-bg);
+  color: var(--red);
+  border: 1px solid var(--red);
+}
+.integrity-banner .icon {
+  font-size: 1.3rem;
+  flex-shrink: 0;
+}
+.integrity-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  font-weight: 400;
+  font-size: 0.8rem;
+  margin-top: 4px;
+  color: var(--text-secondary);
+}
+.integrity-details span {
+  white-space: nowrap;
+}
+
+/* ── Stats Row ── */
+.stats-row {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+.stat-card {
+  flex: 1;
+  min-width: 140px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px 16px;
+}
+.stat-card .label {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 4px;
+}
+.stat-card .value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Filters ── */
+.filters {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.filters select, .filters input {
+  font-family: var(--font);
+  font-size: 0.85rem;
+  padding: 7px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  outline: none;
+}
+.filters select:focus, .filters input:focus {
+  border-color: var(--accent);
+}
+.filters input {
+  width: 200px;
+}
+.filter-label {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+/* ── Phase Badge ── */
+.phase-badge {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  color: #fff;
+}
+.phase-badge.Requirements { background: var(--phase-req); }
+.phase-badge.Functional { background: var(--phase-func); }
+.phase-badge.Logical { background: var(--phase-log); }
+.phase-badge.Physical { background: var(--phase-phys); }
+.phase-badge.General { background: var(--text-secondary); }
+
+/* ── Timeline ── */
+.timeline {
+  position: relative;
+  padding-left: 28px;
+}
+.timeline::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--chain-line);
+}
+
+.entry {
+  position: relative;
+  margin-bottom: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  transition: border-color 0.15s;
+}
+.entry:hover {
+  border-color: var(--accent);
+}
+.entry.tampered {
+  border-color: var(--red);
+  border-width: 2px;
+}
+
+.entry-dot {
+  position: absolute;
+  left: -24px;
+  top: 18px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--surface);
+  z-index: 1;
+}
+.entry.tampered .entry-dot {
+  background: var(--red);
+}
+
+.entry-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  cursor: pointer;
+  user-select: none;
+  flex-wrap: wrap;
+}
+.entry-header:hover {
+  background: var(--surface-alt);
+}
+
+.entry-id {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  min-width: 32px;
+}
+.entry-action {
+  font-weight: 600;
+  font-size: 0.9rem;
+  flex: 1;
+}
+.entry-time {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.entry-domain {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  background: var(--surface-alt);
+  padding: 1px 6px;
+  border-radius: 3px;
+}
+
+.entry-detail {
+  display: none;
+  padding: 0 16px 14px 16px;
+  font-size: 0.85rem;
+  border-top: 1px solid var(--border);
+}
+.entry-detail.open {
+  display: block;
+}
+
+.detail-section {
+  margin-top: 10px;
+}
+.detail-section .dt {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-secondary);
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+.detail-section .dd {
+  font-size: 0.84rem;
+  line-height: 1.6;
+}
+
+.hash-row {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.hash-box {
+  flex: 1;
+  min-width: 200px;
+}
+.hash-box .dt {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-secondary);
+  font-weight: 700;
+  margin-bottom: 2px;
+}
+.hash-val {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  word-break: break-all;
+  color: var(--accent);
+  background: var(--accent-light);
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.chain-link-icon {
+  font-size: 0.8rem;
+  margin-left: 4px;
+}
+.chain-ok { color: var(--green); }
+.chain-bad { color: var(--red); }
+
+.inputs-json {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  background: var(--surface-alt);
+  padding: 8px 10px;
+  border-radius: 4px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.empty-state {
+  text-align: center;
+  padding: 48px 16px;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+}
+
+/* ── Head Hash ── */
+.head-hash {
+  margin-bottom: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.head-hash .dt {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-secondary);
+  font-weight: 700;
+}
+.head-hash .hash-val {
+  font-size: 0.72rem;
+}
+
+@media (max-width: 600px) {
+  .stats-row { flex-direction: column; }
+  .hash-row { flex-direction: column; }
+  .entry-header { gap: 6px; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>SysPilot v4.2 — Audit Log Viewer</h1>
+    <p>SHA-256 hash-chained tamper-evident engineering decision trail</p>
+  </header>
+
+  <div id="integrity-banner"><div class="integrity-banner intact"><span class="icon">&#x2714;</span><div><div>Hash Chain Intact — No Tampering Detected</div><div class="integrity-details"><span>Algorithm: SHA-256</span><span>Verified: 18 entries</span><span>Legacy (unhashed): 0</span></div></div></div></div>
+  <div id="stats-row" class="stats-row"><div class="stat-card"><div class="label">Total Entries</div><div class="value">18</div></div><div class="stat-card"><div class="label">Domains</div><div class="value">8</div></div><div class="stat-card"><div class="label">Chain Verified</div><div class="value">18</div></div><div class="stat-card"><div class="label">RFLP Phases</div><div class="value">3</div></div></div>
+  <div id="head-hash"><div class="head-hash"><div class="dt">Chain Head Hash:</div><div class="hash-val">6fbcea1552d4b214a269c129e9fc3afc67aa89df639ba53abf5d49704d10311a</div></div></div>
+
+  <div class="filters"><span class="filter-label">Filter:</span><select id="filter-phase"><option value="">All RFLP Phases</option><option value="Requirements">Requirements</option><option value="Functional">Functional</option><option value="Logical">Logical</option><option value="Physical">Physical</option></select><select id="filter-domain"><option value="">All Domains</option><option value="aerospace_orbital">aerospace_orbital</option><option value="biophysics_scaling">biophysics_scaling</option><option value="enterprise_plm">enterprise_plm</option><option value="green_h2_electrolyzer">green_h2_electrolyzer</option><option value="multi_domain_mcda">multi_domain_mcda</option><option value="solar_pv">solar_pv</option><option value="sysml_v2">sysml_v2</option><option value="verification_benchmark">verification_benchmark</option></select><input type="text" id="filter-search" placeholder="Search actions..."></div>
+
+  <div id="timeline" class="timeline"><details class="entry" open><summary class="entry-header" style="list-style:none"><span class="entry-dot"></span><span class="entry-id">#18</span><span class="phase-badge Physical">Physical</span><span class="entry-action">Enterprise PLM &amp; Modular Scaling<span class="chain-link-icon chain-ok" title="Chain verified">&#x1F517;</span></span><span class="entry-domain">enterprise_plm</span><span class="entry-time">2026-11-20 08:51:13</span></summary><div class="entry-detail" style="display:block"><div class="detail-section"><div class="dt">Result Summary</div><div class="dd">Ingested 6 SKUs -&gt; Selected &#x27;3x Thyssenkrupp_Nucera_20MW_Alk&#x27; (N=3, Total Cap=60.0, Margin=25.0%)</div></div><div class="detail-section"><div class="dt">Decision Basis</div><div class="dd">CSV/JSON PLM Ingestion + N-Parallel Modular Scaling + TOPSIS/FMECA/Monte Carlo</div></div><div class="detail-section"><div class="dt">Input Parameters</div><div class="inputs-json">{
+  &quot;allow_modular_parallel_scaling&quot;: true,
+  &quot;bom_data&quot;: &quot;name,rated_power_mw,capex_musd,eff_lhv_pct,lifetime_kh\nNel_A485_2.5MW_Alk,2.5,2.2,65.0,70\nSiemens_Silyzer300_10MW_PEM,10.0,8.4,66.5,80\nThyssenkrupp_Nucera_20MW_Alk,20.0,14.8,65.8,90\nITM_Trident_12.5MW_PEM,12.5,9.9,67.4,82\nPlugPower_EX4250D_10MW_PEM,10.0,9.1,63.2,72\nGeneric_LowEff_15MW_Alk,15.0,9.5,58.0,65\n&quot;,
+  &quot;compatibility_constraints&quot;: [
+    &quot;eff_lhv_pct &gt;= 62.0&quot;
+  ],
+  &quot;criteria&quot;: [
+    {
+      &quot;direction&quot;: &quot;minimize&quot;,
+      &quot;name&quot;: &quot;array_total_cost&quot;,
+      &quot;unit&quot;: &quot;MUSD&quot;,
+      &quot;weight&quot;: 0.45
+    },
+    {
+      &quot;direction&quot;: &quot;maximize&quot;,
+      &quot;name&quot;: &quot;eff_lhv_pct&quot;,
+      &quot;unit&quot;: &quot;%&quot;,
+      &quot;weight&quot;: 0.35
+    },
+    {
+      &quot;direction&quot;: &quot;maximize&quot;,
+      &quot;name&quot;: &quot;lifetime_kh&quot;,
+      &quot;unit&quot;: &quot;khr&quot;,
+      &quot;weight&quot;: 0.2
+    }
+  ],
+  &quot;max_parallel_units&quot;: 12,
+  &quot;required_safety_margin_pct&quot;: 12.0,
+  &quot;system_name&quot;: &quot;</div></div><div class="hash-row"><div class="hash-box"><div class="dt">Previous Hash</div><div class="hash-val">b702eb6875308aa00077718c200a86a64babf5eac32281f8f411ae36b86c31eb</div></div><div class="hash-box"><div class="dt">Record Hash</div><div class="hash-val">6fbcea1552d4b214a269c129e9fc3afc67aa89df639ba53abf5d49704d10311a</div></div></div></div></details><details class="entry"><summary class="entry-header" style="list-style:none"><span class="entry-dot"></span><span class="entry-id">#17</span><span class="phase-badge Requirements">Requirements</span><span class="entry-action">Closed-Loop MBSE V-Model<span class="chain-link-icon chain-ok" title="Chain verified">&#x1F517;</span></span><span class="entry-domain">aerospace_orbital</span><span class="entry-time">2026-11-20 08:51:12</span></summary><div class="entry-detail" style="display:block"><div class="detail-section"><div class="dt">Result Summary</div><div class="dd">[aerospace_orbital] Converged=True in 1 iter(s) (Self-healed=False) -&gt; Selected=&#x27;Busek BHT-600 Solar-Electric Hall&#x27;</div></div><div class="detail-section"><div class="dt">Decision Basis</div><div class="dd">Closed-Loop INCOSE/Fraunhofer V-Model (NASA SP-8072 / ECSS-E-ST-20C / Kepler-Tsiolkovsky)</div></div><div class="detail-section"><div class="dt">Input Parameters</div><div class="inputs-json">{
+  &quot;custom_catalog&quot;: &quot;name,isp_s,max_delta_v_ms,thruster_power_w,dry_module_mass_kg,trl_reliability_score,cost_kusd\nAerojet Bipropellant MON-MMH R-4D,318.0,2850.0,45.0,38.0,9.8,920.0\nBusek BHT-600 Solar-Electric Hall,1550.0,4200.0,600.0,26.0,9.2,780.0\nSafran PPS-1350G Hall Thruster,1780.0,5100.0,1350.0,31.0,9.5,1150.0\nArianeGroup Hydrazine Monoprop 200N,228.0,1450.0,30.0,29.0,9.9,540.0\nDawn Aerospace Green Biprop B20,292.0,2450.0,55.0,34.0,8.8,610.0\nQinetiQ T6 Kaufman Gridded Ion,4100.0,7500.0,4500.0,48.0,9.4,2100.0\n&quot;,
+  &quot;domain_id&quot;: &quot;aerospace_orbital&quot;,
+  &quot;include_builtin_catalog&quot;: false,
+  &quot;inputs&quot;: {
+    &quot;dry_mass_kg&quot;: 450.0,
+    &quot;heliocentric_distance_au&quot;: 1.524,
+    &quot;max_wet_mass_kg&quot;: 620.0,
+    &quot;orbit_altitude_km&quot;: 400.0,
+    &quot;payload_power_w&quot;: 750.0,
+    &quot;target_delta_v_ms&quot;: 2600.0
+  },
+  &quot;max_acceptable_pf_pct&quot;: 0.5,
+  &quot;max_acceptable_rpn&quot;: 119,
+  &quot;required_safety_margin_pct&quot;: 10.0
+}</div></div><div class="hash-row"><div class="hash-box"><div class="dt">Previous Hash</div><div class="hash-val">d4b59086d6118bf27e421832695da4565aebc8beecfec76d1555e6a4814b6cd1</div></div><div class="hash-box"><div class="dt">Record Hash</div><div class="hash-val">b702eb6875308aa00077718c200a86a64babf5eac32281f8f411ae36b86c31eb</div></div></div></div></details><details class="entry"><summary class="entry-header" style="list-style:none"><span class="entry-dot"></span><span class="entry-id">#16</span><span class="phase-badge Requirements">Requirements</span><span class="entry-action">Closed-Loop MBSE V-Model<span class="chain-link-icon chain-ok" title="Chain verified">&#x1F517;</span></span><span class="entry-domain">solar_pv</span><span class="entry-time">2026-11-20 08:51:12</span></summary><div class="entry-detail" style="display:block"><div class="detail-section"><div class="dt">Result Summary</div><div class="dd">[solar_pv] Converged=True in 2 iter(s) (Self-healed=True) -&gt; Selected=&#x27;ABB Trio 900&#x27;</div></div><div class="detail-section"><div class="dt">Decision Basis</div><div class="dd">Closed-Loop INCOSE/Fraunhofer V-Model (IEC 62548 / IEC 62109)</div></div><div class="detail-section"><div class="dt">Input Parameters</div><div class="inputs-json">{
+  &quot;domain_id&quot;: &quot;solar_pv&quot;,
+  &quot;include_builtin_catalog&quot;: true,
+  &quot;inputs&quot;: {
+    &quot;T_min&quot;: -10.0,
+    &quot;alpha_vmp&quot;: -0.0025,
+    &quot;alpha_voc&quot;: -0.0025,
+    &quot;panel_count&quot;: 14,
+    &quot;power_stc&quot;: 500.0,
+    &quot;vmp_stc&quot;: 42.8,
+    &quot;voc_stc&quot;: 51.2
+  },
+  &quot;max_acceptable_pf_pct&quot;: 0.5,
+  &quot;max_acceptable_rpn&quot;: 119,
+  &quot;required_safety_margin_pct&quot;: 10.0
+}</div></div><div class="hash-row"><div class="hash-box"><div class="dt">Previous Hash</div><div class="hash-val">a026287c14e5c253e18a69766c10e6a98edab9ced757c92a198e5730f8aefa19</div></div><div class="hash-box"><div class="dt">Record Hash</div><div class="hash-val">d4b59086d6118bf27e421832695da4565aebc8beecfec76d1555e6a4814b6cd1</div></div></div></div></details><details class="entry"><summary class="entry-header" style="list-style:none"><span class="entry-dot"></span><span class="entry-id">#15</span><span class="phase-badge Requirements">Requirements</span><span class="entry-action">Closed-Loop MBSE V-Model<span class="chain-link-icon chain-ok" title="Chain verified">&#x1F517;</span></span><span class="entry-domain">aerospace_orbital</span><span class="entry-time">2026-11-20 08:51:12</span></summary><div class="entry-detail" style="display:block"><div class="detail-section"><div class="dt">Result Summary</div><div class="dd">[aerospace_orbital] Converged=True in 1 iter(s) (Self-healed=False) -&gt; Selected=&#x27;Busek BHT-600 Solar-Electric Hall&#x27;</div></div><div class="detail-section"><div class="dt">Decision Basis</div><div class="dd">Closed-Loop INCOSE/Fraunhofer V-Model (NASA SP-8072 / ECSS-E-ST-20C / Kepler-Tsiolkovsky)</div></div><div class="detail-section"><div class="dt">Input Parameters</div><div class="inputs-json">{
+  &quot;custom_catalog&quot;: &quot;name,isp_s,max_delta_v_ms,thruster_power_w,dry_module_mass_kg,trl_reliability_score,cost_kusd\nAerojet Bipropellant MON-MMH R-4D,318.0,2850.0,45.0,38.0,9.8,920.0\nBusek BHT-600 Solar-Electric Hall,1550.0,4200.0,600.0,26.0,9.2,780.0\nSafran PPS-1350G Hall Thruster,1780.0,5100.0,1350.0,31.0,9.5,1150.0\nArianeGroup Hydrazine Monoprop 200N,228.0,1450.0,30.0,29.0,9.9,540.0\nDawn Aerospace Green Biprop B20,292.0,2450.0,55.0,34.0,8.8,610.0\nQinetiQ T6 Kaufman Gridded Ion,4100.0,7500.0,4500.0,48.0,9.4,2100.0\n&quot;,
+  &quot;domain_id&quot;: &quot;aerospace_orbital&quot;,
+  &quot;include_builtin_catalog&quot;: false,
+  &quot;inputs&quot;: {
+    &quot;dry_mass_kg&quot;: 450.0,
+    &quot;heliocentric_distance_au&quot;: 1.524,
+    &quot;max_wet_mass_kg&quot;: 620.0,
+    &quot;orbit_altitude_km&quot;: 400.0,
+    &quot;payload_power_w&quot;: 750.0,
+    &quot;target_delta_v_ms&quot;: 2600.0
+  },
+  &quot;max_acceptable_pf_pct&quot;: 0.5,
+  &quot;max_acceptable_rpn&quot;: 119,
+  &quot;required_safety_margin_pct&quot;: 10.0
+}</div></div><div class="hash-row"><div class="hash-box"><div class="dt">Previous Hash</div><div class="hash-val">20d410467e14eb4fbbb056e702b144cce698d0874a3308027bda318031ad634f</div></div><div class="hash-box"><div class="dt">Record Hash</div><div class="hash-val">a026287c14e5c253e18a69766c10e6a98edab9ced757c92a198e5730f8aefa19</div></div></div></div></details><details class="entry"><summary class="entry-header" style="list-style:none"><span class="entry-dot"></span><span class="entry-id">#14</span><span class="phase-badge Requirements">Requirements</span><span class="entry-action">Closed-Loop MBSE V-Model<span class="chain-link-icon chain-ok" title="Chain verified">&#x1F517;</span></span><span class="entry-domain">solar_pv</span><span class="entry-time">2026-11-20 08:51:12</span></summary><div class="entry-detail" style="display:block"><div class="detail-section"><div class="dt">Result Summary</div><div class="dd">[solar_pv] Converged=True in 2 iter(s) (Self-healed=True) -&gt; Selected=&#x27;ABB Trio 900&#x27;</div></div><div class="detail-section"><div class="dt">Decision Basis</div><div class="dd">Closed-Loop INCOSE/Fraunhofer V-Model (IEC 62548 / IEC 62109)</div></div><div class="detail-section"><div class="dt">Input Parameters</div><div class="inputs-json">{
+  &quot;custom_catalog&quot;: &quot;name,v_limit,mppt_min,rated_power_kw,cost_usd,lcoe_usd_kwh,efficiency_pct,supply_risk\nSMA Hybrid 800,800.0,200.0,8.0,3200.0,0.069,98.4,Low\nHuawei Sun2000,832.5,200.0,10.0,2600.0,0.061,98.1,Med\nABB Trio 900,900.0,200.0,10.0,3100.0,0.075,98.6,Low\nSunny Tripower,750.0,200.0,8.0,2900.0,0.070,97.9,Low\nFronius Symo,850.0,200.0,8.2,2800.0,0.065,98.3,Low\nGoodWe SDT G2,780.0,200.0,8.0,2200.0,0.058,97.5,High\nSolarEdge SE10K,900.0,200.0,10.0,3400.0,0.072,99.0,Low\nSungrow SG110CX,1100.0,200.0,110.0,3800.0,0.055,98.7,Med\n&quot;,
+  &quot;domain_id&quot;: &quot;solar_pv&quot;,
+  &quot;include_builtin_catalog&quot;: false,
+  &quot;inputs&quot;: {
+    &quot;T_min&quot;: -10.0,
+    &quot;panel_count&quot;: 14
+  },
+  &quot;max_acceptable_pf_pct&quot;: 0.5,
+  &quot;max_acceptable_rpn&quot;: 119,
+  &quot;required_safety_margin_pct&quot;: 10.0
+}</div></div><div class="hash-row"><div class="hash-box"><div class="dt">Previous Hash</div><div class="hash-val">e19b8f5d141bd62719973e2eaf2ac87ba66a767a9d0779337bb22dc7a231908b</div></div><div class="hash-box"><div class="dt">Record Hash</div><div class="hash-val">20d410467e14eb4fbbb056e702b144cce698d0874a3308027bda318031ad634f</div></div></div></div></details><details class="entry"><summary class="entry-header" style="list-style:none"><span class="entry-dot"></span><span class="entry-id">#13</span><span class="phase-badge Requirements">Requirements</span><span class="entry-action">Executable SysML Verification<span class="chain-link-icon chain-ok" title="Chain verified">&#x1F517;</span></span><span class="entry-domain">sysml_v2</span><span class="entry-time">2026-11-20 08:51:11</span></summary><div class="entry-detail" style="display:block"><div class="detail-section"><div class="dt">Result Summary</div><div class="dd">Compiled 1 SysML constraints -&gt; All satisfied=True</div></div><div class="detail-section"><div class="dt">Decision Basis</div><div class="dd">Deterministic AST Constraint Evaluation over SysML v2 Model</div></div><div class="detail-section"><div class="dt">Input Parameters</div><div class="inputs-json">{
+  &quot;override_attributes&quot;: {},
+  &quot;strict_metamodel&quot;: true,
+  &quot;sysml_code&quot;: &quot;package SysPilot_VModel_SOLAR_PV {\n  doc /* Certified Standard: IEC 62548 / IEC 62109 | Catalog: Certified Built-In Domain Catalog (solar_pv: 8 SKUs) | V-Model Converged: True in 2 iteration(s) */\n\n  package RequirementsPkg {\n    requirement def RFLP_PV_01 {\n      doc /* IEC 62548 Cold-Start String Voltage &lt;= V_max (779.52 V) */\n    }\n    requirement def RFLP_PV_02 {\n      doc /* Hot-Cell (70 degC) MPPT Voltage &gt;= V_mppt_min (531.79 V) */\n    }\n    requirement def RFLP_PV_03 {\n      doc /* Array Sizing (7.0 kW) &amp; High Conversion Efficiency */\n    }\n    requirement def DerivedSafetyReq_1 {\n      doc /* REQ-DERIVED-01: Prune &#x27;Fronius Symo&#x27; due to V&amp;V gate violation (Min physical safety margin (8.29%) &lt; required derating (10.0%)) and enforce &gt;= 10.0% physical safety margin with Pf &lt;= 0.5%. */\n    }\n  }\n\n  package FunctionalPkg {\n    action def DC_Overvoltage_Surge;\n    action def Continuous_Perturb_and_Observe_MPPT_Tracking;\n    action def Three_Phase_PWM_DC_to_AC_Inversion;\n  }\n\n  package LogicalPkg {\n    port def Flo</div></div><div class="hash-row"><div class="hash-box"><div class="dt">Previous Hash</div><div class="hash-val">7b15065d6f42ac8488f0e78c1a66a82021b090c7dd95ed149bb3bed97436e13d</div></div><div class="hash-box"><div class="dt">Record Hash</div><div class="hash-val">e19b8f5d141bd62719973e2eaf2ac87ba66a767a9d0779337bb22dc7a231908b</div></div></div></div></details><details class="entry"><summary class="entry-header" style="list-style:none"><span class="entry-dot"></span><span class="entry-id">#12</span><span class="phase-badge Requirements">Requirements</span><span class="entry-action">Closed-Loop MBSE V-Model<span class="chain-link-icon chain-ok" title="Chain verified">&#x1F517;</span></span><span class="entry-domain">solar_pv</span><span class="entry-time">2026-11-20 08:51:11</span></summary><div class="entry-detail" style="display:block"><div class="detail-section"><div class="dt">Result Summary</div><div class="dd">[solar_pv] Converged=True in 2 iter(s) (Self-healed=True) -&gt; Selected=&#x27;ABB Trio 900&#x27;</div></div><div class="detail-section"><div class="dt">Decision Basis</div><div class="dd">Closed-Loop INCOSE/Fraunhofer V-Model (IEC 62548 / IEC 62109)</div></div><div class="detail-section"><div class="dt">Input Parameters</div><div class="inputs-json">{
+  &quot;domain_id&quot;: &quot;solar_pv&quot;,
+  &quot;include_builtin_catalog&quot;: true,
+  &quot;inputs&quot;: {
+    &quot;T_min&quot;: -10.0,
+    &quot;panel_count&quot;: 14
+  },
+  &quot;max_acceptable_pf_pct&quot;: 0.5,
+  &quot;max_acceptable_rpn&quot;: 119,
+  &quot;required_safety_margin_pct&quot;: 10.0
+}</div></div><div class="hash-row"><div class="hash-box"><div class="dt">Previous Hash</div><div class="hash-val">e360af91a3e2d2793cede4ba975861ea1217c53ec0c2ba6e146f909bf348ee6b</div></div><div class="hash-box"><div class="dt">Record Hash</div><div class="hash-val">7b15065d6f42ac8488f0e78c1a66a82021b090c7dd95ed149bb3bed97436e13d</div></div></div></div></details><details class="entry"><summary class="entry-header" style="list-style:none"><span class="entry-dot"></span><span class="entry-id">#11</span><span class="phase-badge Logical">Logical</span><span class="entry-action">Visual MBSE Cockpit Generation<span class="chain-link-icon chain-ok" title="Chain verified">&#x1F517;</span></span><span class="entry-domain">aerospace_orbital</span><span class="entry-time">2026-11-20 08:51:11</span></summary><div class="entry-detail" style="display:block"><div class="detail-section"><div class="dt">Result Summary</div><div class="dd">Generated zero-CDN interactive SVG/HTML cockpit for &#x27;aerospace_orbital&#x27; -&gt; Busek BHT-600 Solar-Electric Hall</div></div><div class="detail-section"><div class="dt">Decision Basis</div><div class="dd">Deterministic Python SVG Coordinate Compiler (Zero LLM Visual Hallucination)</div></div><div class="detail-section"><div class="dt">Input Parameters</div><div class="inputs-json">{
+  &quot;domain_id&quot;: &quot;aerospace_orbital&quot;,
+  &quot;inputs&quot;: {},
+  &quot;max_acceptable_pf_pct&quot;: 0.5,
+  &quot;required_safety_margin_pct&quot;: 10.0
+}</div></div><div class="hash-row"><div class="hash-box"><div class="dt">Previous Hash</div><div class="hash-val">cd558fd5c2ed9a6b8739d2eb2e2270dae41e58c9c0ccbca13bb4254ba441fd43</div></div><div class="hash-box"><div class="dt">Record Hash</div><div class="hash-val">e360af91a3e2d2793cede4ba975861ea1217c53ec0c2ba6e146f909bf348ee6b</div></div></div></div></details><details class="entry"><summary class="entry-header" style="list-style:none"><span class="entry-dot"></span><span class="entry-id">#10</span><span class="phase-badge Logical">Logical</span><span class="entry-action">Visual MBSE Cockpit Generation<span class="chain-link-icon chain-ok" title="Chain verified">&#x1F517;</span></span><span class="entry-domain">solar_pv</span><span class="entry-time">2026-11-20 08:51:11</span></summary><div class="entry-detail" style="display:block"><div class="detail-section"><div class="dt">Result Summary</div><div class="dd">Generated zero-CDN interactive SVG/HTML cockpit for &#x27;solar_pv&#x27; -&gt; ABB Trio 900</div></div><div class="detail-section"><div class="dt">Decision Basis</div><div class="dd">Deterministic Python SVG Coordinate Compiler (Zero LLM Visual Hallucination)</div></div><div class="detail-section"><div class="dt">Input Parameters</div><div class="inputs-json">{
+  &quot;domain_id&quot;: &quot;solar_pv&quot;,
+  &quot;inputs&quot;: {
+    &quot;T_min&quot;: -10.0,
+    &quot;panel_count&quot;: 14
+  },
+  &quot;max_acceptable_pf_pct&quot;: 0.5,
+  &quot;required_safety_margin_pct&quot;: 10.0
+}</div></div><div class="hash-row"><div class="hash-box"><div class="dt">Previous Hash</div><div class="hash-val">f94be3a54bedd796b021f5abc757acfa7ffb432315bec5fdd09cec1698615742</div></div><div class="hash-box"><div class="dt">Record Hash</div><div class="hash-val">cd558fd5c2ed9a6b8739d2eb2e2270dae41e58c9c0ccbca13bb4254ba441fd43</div></div></div></div></details><details class="entry"><summary class="entry-header" style="list-style:none"><span class="entry-dot"></span><span class="entry-id">#9</span><span class="phase-badge Requirements">Requirements</span><span class="entry-action">Executable SysML Verification<span class="chain-link-icon chain-ok" title="Chain verified">&#x1F517;</span></span><span class="entry-domain">sysml_v2</span><span class="entry-time">2026-11-20 08:51:11</span></summary><div class="entry-detail" style="display:block"><div class="detail-section"><div class="dt">Result Summary</div><div class="dd">Compiled 1 SysML constraints -&gt; All satisfied=True</div></div><div class="detail-section"><div class="dt">Decision Basis</div><div class="dd">Deterministic AST Constraint Evaluation over SysML v2 Model</div></div><div class="detail-section"><div class="dt">Input Parameters</div><div class="inputs-json">{
+  &quot;override_attributes&quot;: {},
+  &quot;strict_metamodel&quot;: true,
+  &quot;sysml_code&quot;: &quot;package SysPilot_PLM_Modular_VendorC_15MW_Alk {\n  package RequirementsPkg {\n    requirement def PlantCapacityReq {\n      doc /* Satisfy plant demand 45.0 with &gt;= 12.0% margin */\n    }\n  }\n  package PhysicalPkg {\n    part def VendorC_15MW_Alk_Module {\n      attribute unitCapacity : Real = 15.0;\n    }\n    part def ModularPlantArray {\n      part modules : VendorC_15MW_Alk_Module [4];\n      attribute requiredCapacity : Real = 45.0;\n      attribute installedArrayCapacity : Real = 60.0;\n      attribute observedMarginPct : Real = 25.0;\n    }\n  }\n  package VerificationAndAllocationsPkg {\n    satisfy RequirementsPkg.PlantCapacityReq by PhysicalPkg.ModularPlantArray;\n    verification def ModularCapacityGate {\n      constraint { ModularPlantArray.installedArrayCapacity &gt;= ModularPlantArray.requiredCapacity &amp;&amp; ModularPlantArray.observedMarginPct &gt;= 12.0 }\n    }\n  }\n}&quot;
+}</div></div><div class="hash-row"><div class="hash-box"><div class="dt">Previous Hash</div><div class="hash-val">7a61685735ae045baf2cb498b623bbf4ff765208d8dcaf166a18414e9c9fa1ed</div></div><div class="hash-box"><div class="dt">Record Hash</div><div class="hash-val">f94be3a54bedd796b021f5abc757acfa7ffb432315bec5fdd09cec1698615742</div></div></div></div></details><details class="entry"><summary class="entry-header" style="list-style:none"><span class="entry-dot"></span><span class="entry-id">#8</span><span class="phase-badge Physical">Physical</span><span class="entry-action">Enterprise PLM &amp; Modular Scaling<span class="chain-link-icon chain-ok" title="Chain verified">&#x1F517;</span></span><span class="entry-domain">enterprise_plm</span><span class="entry-time">2026-11-20 08:51:11</span></summary><div class="entry-detail" style="display:block"><div class="detail-section"><div class="dt">Result Summary</div><div class="dd">Ingested 5 SKUs -&gt; Selected &#x27;4x VendorC_15MW_Alk&#x27; (N=4, Total Cap=60.0, Margin=25.0%)</div></div><div class="detail-section"><div class="dt">Decision Basis</div><div class="dd">CSV/JSON PLM Ingestion + N-Parallel Modular Scaling + TOPSIS/FMECA/Monte Carlo</div></div><div class="detail-section"><div class="dt">Input Parameters</div><div class="inputs-json">{
+  &quot;allow_modular_parallel_scaling&quot;: true,
+  &quot;bom_data&quot;: &quot;name,rated_power_mw,capex_musd,eff_lhv_pct,lifetime_kh\nVendorA_2.5MW_Skid,2.5,2.2,65.0,70\nVendorB_10MW_PEM,10.0,8.4,66.5,80\nVendorC_15MW_Alk,15.0,11.2,65.8,90\nVendorD_12.5MW_PEM,12.5,9.9,67.4,82\nVendorE_LowEff_15MW,15.0,9.5,58.0,65\n&quot;,
+  &quot;compatibility_constraints&quot;: [
+    &quot;eff_lhv_pct &gt;= 62.0&quot;
+  ],
+  &quot;criteria&quot;: [
+    {
+      &quot;direction&quot;: &quot;minimize&quot;,
+      &quot;name&quot;: &quot;array_total_cost&quot;,
+      &quot;unit&quot;: &quot;MUSD&quot;,
+      &quot;weight&quot;: 0.35
+    },
+    {
+      &quot;direction&quot;: &quot;maximize&quot;,
+      &quot;name&quot;: &quot;eff_lhv_pct&quot;,
+      &quot;unit&quot;: &quot;%&quot;,
+      &quot;weight&quot;: 0.35
+    },
+    {
+      &quot;direction&quot;: &quot;maximize&quot;,
+      &quot;name&quot;: &quot;lifetime_kh&quot;,
+      &quot;unit&quot;: &quot;khr&quot;,
+      &quot;weight&quot;: 0.3
+    }
+  ],
+  &quot;max_parallel_units&quot;: 12,
+  &quot;required_safety_margin_pct&quot;: 12.0,
+  &quot;system_name&quot;: &quot;45 MW Industrial Green Hydrogen Modular Plant&quot;,
+  &quot;total_required_</div></div><div class="hash-row"><div class="hash-box"><div class="dt">Previous Hash</div><div class="hash-val">12873e0e8e9808eebad30b115ae32eef233b75e7f065f6810219502f8d60f6a6</div></div><div class="hash-box"><div class="dt">Record Hash</div><div class="hash-val">7a61685735ae045baf2cb498b623bbf4ff765208d8dcaf166a18414e9c9fa1ed</div></div></div></div></details><details class="entry"><summary class="entry-header" style="list-style:none"><span class="entry-dot"></span><span class="entry-id">#7</span><span class="phase-badge Physical">Physical</span><span class="entry-action">Universal Physics Solve<span class="chain-link-icon chain-ok" title="Chain verified">&#x1F517;</span></span><span class="entry-domain">biophysics_scaling</span><span class="entry-time">2026-11-20 08:51:11</span></summary><div class="entry-detail" style="display:block"><div class="detail-section"><div class="dt">Result Summary</div><div class="dd">Causal Proof [sigma_bone=1.029698 MPa (SI: 1029698.25 kg / m / s ** 2)] | Dominant driver: rho_body (elasticity 1.0, symbolic scaling: 1)</div></div><div class="detail-section"><div class="dt">Decision Basis</div><div class="dd">Pint Dimensional Proof + SymPy Symbolic Elasticity (sigma_bone = L_size*g0*rho_body/k_bone_area)</div></div><div class="detail-section"><div class="dt">Input Parameters</div><div class="inputs-json">{
+  &quot;constraints&quot;: [
+    &quot;sigma_bone &lt;= 150 MPa&quot;
+  ],
+  &quot;domain&quot;: &quot;biophysics_scaling&quot;,
+  &quot;equations&quot;: [
+    &quot;mass = rho_body * L_size**3&quot;,
+    &quot;weight = mass * g0&quot;,
+    &quot;A_bone = k_bone_area * L_size**2&quot;,
+    &quot;sigma_bone = weight / A_bone&quot;
+  ],
+  &quot;expected_units&quot;: {
+    &quot;sigma_bone&quot;: &quot;MPa&quot;
+  },
+  &quot;knowns&quot;: {
+    &quot;L_size&quot;: &quot;4.0 m&quot;,
+    &quot;k_bone_area&quot;: 0.04,
+    &quot;rho_body&quot;: &quot;1050 kg/m**3&quot;
+  },
+  &quot;question_or_hypothesis&quot;: &quot;Why cannot terrestrial animals scale isometrically to 10x size without bone fracture?&quot;
+}</div></div><div class="hash-row"><div class="hash-box"><div class="dt">Previous Hash</div><div class="hash-val">4fd93dc901d1d709e2a8d53af5cd18bffc1ae551f83ad263e740f5111f6ec013</div></div><div class="hash-box"><div class="dt">Record Hash</div><div class="hash-val">12873e0e8e9808eebad30b115ae32eef233b75e7f065f6810219502f8d60f6a6</div></div></div></div></details><details class="entry"><summary class="entry-header" style="list-style:none"><span class="entry-dot"></span><span class="entry-id">#6</span><span class="phase-badge Requirements">Requirements</span><span class="entry-action">Closed-Loop MBSE V-Model<span class="chain-link-icon chain-ok" title="Chain verified">&#x1F517;</span></span><span class="entry-domain">green_h2_electrolyzer</span><span class="entry-time">2026-11-20 08:51:11</span></summary><div class="entry-detail" style="display:block"><div class="detail-section"><div class="dt">Result Summary</div><div class="dd">[green_h2_electrolyzer] Converged=True in 1 iter(s) (Self-healed=False) -&gt; Selected=&#x27;Sunfire Hylink Alkaline 2.0MW&#x27;</div></div><div class="detail-section"><div class="dt">Decision Basis</div><div class="dd">Closed-Loop INCOSE/Fraunhofer V-Model (ISO 22734 / Faraday Law of Electrolysis / IEC 60079)</div></div><div class="detail-section"><div class="dt">Input Parameters</div><div class="inputs-json">{
+  &quot;domain_id&quot;: &quot;green_h2_electrolyzer&quot;,
+  &quot;include_builtin_catalog&quot;: true,
+  &quot;inputs&quot;: {
+    &quot;target_h2_rate_kgh&quot;: 22.0
+  },
+  &quot;max_acceptable_pf_pct&quot;: 0.5,
+  &quot;max_acceptable_rpn&quot;: 119,
+  &quot;required_safety_margin_pct&quot;: 10.0
+}</div></div><div class="hash-row"><div class="hash-box"><div class="dt">Previous Hash</div><div class="hash-val">e9b67a7354db80b99b87bc35f2fcaa3ac1cd92fd38ac48f569dd6856a53e778f</div></div><div class="hash-box"><div class="dt">Record Hash</div><div class="hash-val">4fd93dc901d1d709e2a8d53af5cd18bffc1ae551f83ad263e740f5111f6ec013</div></div></div></div></details><details class="entry"><summary class="entry-header" style="list-style:none"><span class="entry-dot"></span><span class="entry-id">#5</span><span class="phase-badge Requirements">Requirements</span><span class="entry-action">Executable SysML Verification<span class="chain-link-icon chain-ok" title="Chain verified">&#x1F517;</span></span><span class="entry-domain">sysml_v2</span><span class="entry-time">2026-11-20 08:51:10</span></summary><div class="entry-detail" style="display:block"><div class="detail-section"><div class="dt">Result Summary</div><div class="dd">Compiled 1 SysML constraints -&gt; All satisfied=True</div></div><div class="detail-section"><div class="dt">Decision Basis</div><div class="dd">Deterministic AST Constraint Evaluation over SysML v2 Model</div></div><div class="detail-section"><div class="dt">Input Parameters</div><div class="inputs-json">{
+  &quot;override_attributes&quot;: {},
+  &quot;strict_metamodel&quot;: true,
+  &quot;sysml_code&quot;: &quot;package SysPilot_VModel_SOLAR_PV {\n  doc /* Certified Standard: IEC 62548 / IEC 62109 | Catalog: Certified Built-In Domain Catalog (solar_pv: 8 SKUs) | V-Model Converged: True in 2 iteration(s) */\n\n  package RequirementsPkg {\n    requirement def RFLP_PV_01 {\n      doc /* IEC 62548 Cold-Start String Voltage &lt;= V_max (779.52 V) */\n    }\n    requirement def RFLP_PV_02 {\n      doc /* Hot-Cell (70 degC) MPPT Voltage &gt;= V_mppt_min (531.79 V) */\n    }\n    requirement def RFLP_PV_03 {\n      doc /* Array Sizing (7.0 kW) &amp; High Conversion Efficiency */\n    }\n    requirement def DerivedSafetyReq_1 {\n      doc /* REQ-DERIVED-01: Prune &#x27;Fronius Symo&#x27; due to V&amp;V gate violation (Min physical safety margin (8.29%) &lt; required derating (10.0%)) and enforce &gt;= 10.0% physical safety margin with Pf &lt;= 0.5%. */\n    }\n  }\n\n  package FunctionalPkg {\n    action def DC_Overvoltage_Surge;\n    action def Continuous_Perturb_and_Observe_MPPT_Tracking;\n    action def Three_Phase_PWM_DC_to_AC_Inversion;\n  }\n\n  package LogicalPkg {\n    port def Flo</div></div><div class="hash-row"><div class="hash-box"><div class="dt">Previous Hash</div><div class="hash-val">d5fa62b909f8c61044ef1f6d5cd8bafeaa76b7ddcd55c03d0cd9be9b74a28092</div></div><div class="hash-box"><div class="dt">Record Hash</div><div class="hash-val">e9b67a7354db80b99b87bc35f2fcaa3ac1cd92fd38ac48f569dd6856a53e778f</div></div></div></div></details><details class="entry"><summary class="entry-header" style="list-style:none"><span class="entry-dot"></span><span class="entry-id">#4</span><span class="phase-badge Requirements">Requirements</span><span class="entry-action">Closed-Loop MBSE V-Model<span class="chain-link-icon chain-ok" title="Chain verified">&#x1F517;</span></span><span class="entry-domain">solar_pv</span><span class="entry-time">2026-11-20 08:51:10</span></summary><div class="entry-detail" style="display:block"><div class="detail-section"><div class="dt">Result Summary</div><div class="dd">[solar_pv] Converged=True in 2 iter(s) (Self-healed=True) -&gt; Selected=&#x27;ABB Trio 900&#x27;</div></div><div class="detail-section"><div class="dt">Decision Basis</div><div class="dd">Closed-Loop INCOSE/Fraunhofer V-Model (IEC 62548 / IEC 62109)</div></div><div class="detail-section"><div class="dt">Input Parameters</div><div class="inputs-json">{
+  &quot;domain_id&quot;: &quot;solar_pv&quot;,
+  &quot;include_builtin_catalog&quot;: true,
+  &quot;inputs&quot;: {
+    &quot;T_min&quot;: -10.0,
+    &quot;panel_count&quot;: 14
+  },
+  &quot;max_acceptable_pf_pct&quot;: 0.5,
+  &quot;max_acceptable_rpn&quot;: 100,
+  &quot;required_safety_margin_pct&quot;: 10.0
+}</div></div><div class="hash-row"><div class="hash-box"><div class="dt">Previous Hash</div><div class="hash-val">0fae820bab5dc0a515c1a967031d855e3dda487c17edf21ee5e5752eae8c3a3d</div></div><div class="hash-box"><div class="dt">Record Hash</div><div class="hash-val">d5fa62b909f8c61044ef1f6d5cd8bafeaa76b7ddcd55c03d0cd9be9b74a28092</div></div></div></div></details><details class="entry"><summary class="entry-header" style="list-style:none"><span class="entry-dot"></span><span class="entry-id">#3</span><span class="phase-badge Logical">Logical</span><span class="entry-action">MCDA Weight-Stability Audit<span class="chain-link-icon chain-ok" title="Chain verified">&#x1F517;</span></span><span class="entry-domain">multi_domain_mcda</span><span class="entry-time">2026-11-20 08:51:10</span></summary><div class="entry-detail" style="display:block"><div class="detail-section"><div class="dt">Result Summary</div><div class="dd">Winner &#x27;Busek BHT-600 Solar-Electric Hall&#x27; stability=54.8% (FRAGILE (NEAR-TIE)); TOPSIS RR-free=True, WSM RR-free=False</div></div><div class="detail-section"><div class="dt">Decision Basis</div><div class="dd">1D Bisection Flip Boundaries + 2000-Trial Perturbation + Belton-Gear Leave-One-Out</div></div><div class="detail-section"><div class="dt">Input Parameters</div><div class="inputs-json">{
+  &quot;candidates&quot;: [
+    {
+      &quot;cost_kusd&quot;: 920.0,
+      &quot;dry_module_mass_kg&quot;: 38.0,
+      &quot;isp_s&quot;: 318.0,
+      &quot;max_delta_v_ms&quot;: 2850.0,
+      &quot;name&quot;: &quot;Aerojet Bipropellant MON-MMH R-4D&quot;,
+      &quot;thruster_power_w&quot;: 45.0,
+      &quot;trl_reliability_score&quot;: 9.8
+    },
+    {
+      &quot;cost_kusd&quot;: 780.0,
+      &quot;dry_module_mass_kg&quot;: 26.0,
+      &quot;isp_s&quot;: 1550.0,
+      &quot;max_delta_v_ms&quot;: 4200.0,
+      &quot;name&quot;: &quot;Busek BHT-600 Solar-Electric Hall&quot;,
+      &quot;thruster_power_w&quot;: 600.0,
+      &quot;trl_reliability_score&quot;: 9.2
+    },
+    {
+      &quot;cost_kusd&quot;: 1150.0,
+      &quot;dry_module_mass_kg&quot;: 31.0,
+      &quot;isp_s&quot;: 1780.0,
+      &quot;max_delta_v_ms&quot;: 5100.0,
+      &quot;name&quot;: &quot;Safran PPS-1350G Hall Thruster&quot;,
+      &quot;thruster_power_w&quot;: 1350.0,
+      &quot;trl_reliability_score&quot;: 9.5
+    }
+  ],
+  &quot;criteria&quot;: [
+    {
+      &quot;direction&quot;: &quot;maximize&quot;,
+      &quot;name&quot;: &quot;isp_s&quot;,
+      &quot;unit&quot;: &quot;s&quot;,
+      &quot;weight&quot</div></div><div class="hash-row"><div class="hash-box"><div class="dt">Previous Hash</div><div class="hash-val">023feef3d542a64310353342dd55e4a3f673a73a03aa86ea96d339d0dad0f6b2</div></div><div class="hash-box"><div class="dt">Record Hash</div><div class="hash-val">0fae820bab5dc0a515c1a967031d855e3dda487c17edf21ee5e5752eae8c3a3d</div></div></div></div></details><details class="entry"><summary class="entry-header" style="list-style:none"><span class="entry-dot"></span><span class="entry-id">#2</span><span class="phase-badge Physical">Physical</span><span class="entry-action">Domain Pack MBSE Evaluation<span class="chain-link-icon chain-ok" title="Chain verified">&#x1F517;</span></span><span class="entry-domain">aerospace_orbital</span><span class="entry-time">2026-11-20 08:51:10</span></summary><div class="entry-detail" style="display:block"><div class="detail-section"><div class="dt">Result Summary</div><div class="dd">Domain &#x27;aerospace_orbital&#x27;: 3 viable parts, Selected=&#x27;Busek BHT-600 Solar-Electric Hall&#x27;</div></div><div class="detail-section"><div class="dt">Decision Basis</div><div class="dd">Certified Standard NASA SP-8072 / ECSS-E-ST-20C / Kepler-Tsiolkovsky + TOPSIS/Pareto + AIAG-VDA FMECA</div></div><div class="detail-section"><div class="dt">Input Parameters</div><div class="inputs-json">{
+  &quot;domain_id&quot;: &quot;aerospace_orbital&quot;,
+  &quot;inputs&quot;: {
+    &quot;heliocentric_distance_au&quot;: 1.524,
+    &quot;payload_power_w&quot;: 750.0,
+    &quot;target_delta_v_ms&quot;: 2600.0
+  },
+  &quot;mcda_method&quot;: &quot;topsis&quot;
+}</div></div><div class="hash-row"><div class="hash-box"><div class="dt">Previous Hash</div><div class="hash-val">566e230a135fa05abf426992ba62bb7507307f5a12802837e85fc1deb95253e7</div></div><div class="hash-box"><div class="dt">Record Hash</div><div class="hash-val">023feef3d542a64310353342dd55e4a3f673a73a03aa86ea96d339d0dad0f6b2</div></div></div></div></details><details class="entry"><summary class="entry-header" style="list-style:none"><span class="entry-dot"></span><span class="entry-id">#1</span><span class="phase-badge Requirements">Requirements</span><span class="entry-action">Hallucination Trap Benchmark<span class="chain-link-icon chain-ok" title="Chain verified">&#x1F517;</span></span><span class="entry-domain">verification_benchmark</span><span class="entry-time">2026-11-20 08:51:10</span></summary><div class="entry-detail" style="display:block"><div class="detail-section"><div class="dt">Result Summary</div><div class="dd">Passed 12/12 empirical verification traps (100.0%)</div></div><div class="detail-section"><div class="dt">Decision Basis</div><div class="dd">Multi-Domain Neuro-Symbolic Verification Suite</div></div><div class="detail-section"><div class="dt">Input Parameters</div><div class="inputs-json">{
+  &quot;include_live_llm&quot;: false
+}</div></div><div class="hash-row"><div class="hash-box"><div class="dt">Previous Hash</div><div class="hash-val">GENESIS_SYSPILOT_SHA256_ROOT</div></div><div class="hash-box"><div class="dt">Record Hash</div><div class="hash-val">566e230a135fa05abf426992ba62bb7507307f5a12802837e85fc1deb95253e7</div></div></div></div></details></div>
+</div>
+<script>
+(function() {
+  const entries = [{"timestamp": "2026-11-20T08:51:10.270407+00:00", "action": "Hallucination Trap Benchmark", "rflp_phase": "Requirements", "domain": "verification_benchmark", "inputs": {"include_live_llm": false}, "result_summary": "Passed 12/12 empirical verification traps (100.0%)", "decision_basis": "Multi-Domain Neuro-Symbolic Verification Suite", "prev_hash": "GENESIS_SYSPILOT_SHA256_ROOT", "record_hash": "566e230a135fa05abf426992ba62bb7507307f5a12802837e85fc1deb95253e7"}, {"timestamp": "2026-11-20T08:51:10.598132+00:00", "action": "Domain Pack MBSE Evaluation", "rflp_phase": "Physical", "domain": "aerospace_orbital", "inputs": {"domain_id": "aerospace_orbital", "inputs": {"heliocentric_distance_au": 1.524, "payload_power_w": 750.0, "target_delta_v_ms": 2600.0}, "mcda_method": "topsis"}, "result_summary": "Domain 'aerospace_orbital': 3 viable parts, Selected='Busek BHT-600 Solar-Electric Hall'", "decision_basis": "Certified Standard NASA SP-8072 / ECSS-E-ST-20C / Kepler-Tsiolkovsky + TOPSIS/Pareto + AIAG-VDA FMECA", "prev_hash": "566e230a135fa05abf426992ba62bb7507307f5a12802837e85fc1deb95253e7", "record_hash": "023feef3d542a64310353342dd55e4a3f673a73a03aa86ea96d339d0dad0f6b2"}, {"timestamp": "2026-11-20T08:51:10.713634+00:00", "action": "MCDA Weight-Stability Audit", "rflp_phase": "Logical", "domain": "multi_domain_mcda", "inputs": {"candidates": [{"cost_kusd": 920.0, "dry_module_mass_kg": 38.0, "isp_s": 318.0, "max_delta_v_ms": 2850.0, "name": "Aerojet Bipropellant MON-MMH R-4D", "thruster_power_w": 45.0, "trl_reliability_score": 9.8}, {"cost_kusd": 780.0, "dry_module_mass_kg": 26.0, "isp_s": 1550.0, "max_delta_v_ms": 4200.0, "name": "Busek BHT-600 Solar-Electric Hall", "thruster_power_w": 600.0, "trl_reliability_score": 9.2}, {"cost_kusd": 1150.0, "dry_module_mass_kg": 31.0, "isp_s": 1780.0, "max_delta_v_ms": 5100.0, "name": "Safran PPS-1350G Hall Thruster", "thruster_power_w": 1350.0, "trl_reliability_score": 9.5}], "criteria": [{"direction": "maximize", "name": "isp_s", "unit": "s", "weight": 0.35}, {"direction": "minimize", "name": "dry_module_mass_kg", "unit": "kg", "weight": 0.25}, {"direction": "maximize", "name": "trl_reliability_score", "unit": "TRL", "weight": 0.25}, {"direction": "minimize", "name": "cost_kusd", "unit": "kUSD", "weight": 0.15}], "method": "topsis", "n_trials": 2000, "perturbation_pct": 30.0, "problem_name": "Mars Orbiter Propulsion Near-Tie Audit", "seed": 42}, "result_summary": "Winner 'Busek BHT-600 Solar-Electric Hall' stability=54.8% (FRAGILE (NEAR-TIE)); TOPSIS RR-free=True, WSM RR-free=False", "decision_basis": "1D Bisection Flip Boundaries + 2000-Trial Perturbation + Belton-Gear Leave-One-Out", "prev_hash": "023feef3d542a64310353342dd55e4a3f673a73a03aa86ea96d339d0dad0f6b2", "record_hash": "0fae820bab5dc0a515c1a967031d855e3dda487c17edf21ee5e5752eae8c3a3d"}, {"timestamp": "2026-11-20T08:51:10.928993+00:00", "action": "Closed-Loop MBSE V-Model", "rflp_phase": "Requirements", "domain": "solar_pv", "inputs": {"domain_id": "solar_pv", "include_builtin_catalog": true, "inputs": {"T_min": -10.0, "panel_count": 14}, "max_acceptable_pf_pct": 0.5, "max_acceptable_rpn": 100, "required_safety_margin_pct": 10.0}, "result_summary": "[solar_pv] Converged=True in 2 iter(s) (Self-healed=True) -\u003e Selected='ABB Trio 900'", "decision_basis": "Closed-Loop INCOSE/Fraunhofer V-Model (IEC 62548 / IEC 62109)", "prev_hash": "0fae820bab5dc0a515c1a967031d855e3dda487c17edf21ee5e5752eae8c3a3d", "record_hash": "d5fa62b909f8c61044ef1f6d5cd8bafeaa76b7ddcd55c03d0cd9be9b74a28092"}, {"timestamp": "2026-11-20T08:51:10.949499+00:00", "action": "Executable SysML Verification", "rflp_phase": "Requirements", "domain": "sysml_v2", "inputs": {"override_attributes": {}, "strict_metamodel": true, "sysml_code": "package SysPilot_VModel_SOLAR_PV {\n  doc /* Certified Standard: IEC 62548 / IEC 62109 | Catalog: Certified Built-In Domain Catalog (solar_pv: 8 SKUs) | V-Model Converged: True in 2 iteration(s) */\n\n  package RequirementsPkg {\n    requirement def RFLP_PV_01 {\n      doc /* IEC 62548 Cold-Start String Voltage \u003c= V_max (779.52 V) */\n    }\n    requirement def RFLP_PV_02 {\n      doc /* Hot-Cell (70 degC) MPPT Voltage \u003e= V_mppt_min (531.79 V) */\n    }\n    requirement def RFLP_PV_03 {\n      doc /* Array Sizing (7.0 kW) \u0026 High Conversion Efficiency */\n    }\n    requirement def DerivedSafetyReq_1 {\n      doc /* REQ-DERIVED-01: Prune 'Fronius Symo' due to V\u0026V gate violation (Min physical safety margin (8.29%) \u003c required derating (10.0%)) and enforce \u003e= 10.0% physical safety margin with Pf \u003c= 0.5%. */\n    }\n  }\n\n  package FunctionalPkg {\n    action def DC_Overvoltage_Surge;\n    action def Continuous_Perturb_and_Observe_MPPT_Tracking;\n    action def Three_Phase_PWM_DC_to_AC_Inversion;\n  }\n\n  package LogicalPkg {\n    port def FlowPort {\n      attribute flowMagnitude : Real;\n    }\n    part def PVString {\n      attribute statusActive : Integer = 1;\n    }\n    part def MPPTTrackerController {\n      attribute statusActive : Integer = 1;\n    }\n    part def IGBTBridge {\n      in port dcLinkIn : FlowPort;\n      out port acGridOut : FlowPort;\n    }\n    part def InverterDCBus {\n      out port dcBusOut : FlowPort;\n    }\n    part def PointOfCommonCoupling {\n      in port gridFeedIn : FlowPort;\n    }\n    part def IntegratedLogicalContext {\n      part pVString : PVString;\n      part mPPTTrackerController : MPPTTrackerController;\n      part iGBTBridge : IGBTBridge;\n      part inverterDCBus : InverterDCBus;\n      part pointOfCommonCoupling : PointOfCommonCoupling;\n      connect inverterDCBus.dcBusOut to iGBTBridge.dcLinkIn;\n      connect iGBTBridge.acGridOut to pointOfCommonCoupling.gridFeedIn;\n    }\n  }\n\n  package PhysicalPkg {\n    part def ABB_Trio_900 {\n      attribute v_cold : Real = 779.52; // [V]\n      attribute v_mpp_hot : Real = 531.79; // [V]\n      attribute array_power_kw : Real = 7.0; // [kW]\n      attribute comp_v_limit : Real = 900.0;\n      attribute comp_mppt_min : Real = 200.0;\n      attribute comp_rated_power_kw : Real = 10.0;\n      attribute comp_cost_usd : Real = 3100.0;\n      attribute comp_lcoe_usd_kwh : Real = 0.075;\n      attribute comp_efficiency_pct : Real = 98.6;\n    }\n  }\n\n  package VerificationAndAllocationsPkg {\n    satisfy RequirementsPkg.RFLP_PV_01 by PhysicalPkg.ABB_Trio_900;\n    satisfy RequirementsPkg.RFLP_PV_02 by PhysicalPkg.ABB_Trio_900;\n    satisfy RequirementsPkg.RFLP_PV_03 by PhysicalPkg.ABB_Trio_900;\n    satisfy RequirementsPkg.DerivedSafetyReq_1 by PhysicalPkg.ABB_Trio_900;\n    allocate FunctionalPkg.DC_Overvoltage_Surge to LogicalPkg.PVString;\n    allocate FunctionalPkg.Continuous_Perturb_and_Observe_MPPT_Tracking to LogicalPkg.MPPTTrackerController;\n    allocate FunctionalPkg.Three_Phase_PWM_DC_to_AC_Inversion to LogicalPkg.IGBTBridge;\n    allocate LogicalPkg.PVString to PhysicalPkg.ABB_Trio_900;\n    allocate LogicalPkg.MPPTTrackerController to PhysicalPkg.ABB_Trio_900;\n    allocate LogicalPkg.IGBTBridge to PhysicalPkg.ABB_Trio_900;\n    allocate LogicalPkg.InverterDCBus to PhysicalPkg.ABB_Trio_900;\n    allocate LogicalPkg.PointOfCommonCoupling to PhysicalPkg.ABB_Trio_900;\n    verification def RightOfV_SafetyAndReliabilityGate {\n      attribute observedMinMarginPct : Real = 13.39;\n      attribute monteCarloPfPct : Real = 0.0;\n      attribute fmecaMaxRpn : Integer = 64;\n      constraint { observedMinMarginPct \u003e= 10.0 \u0026\u0026 monteCarloPfPct \u003c= 0.5 \u0026\u0026 fmecaMaxRpn \u003c= 100 }\n    }\n  }\n}"}, "result_summary": "Compiled 1 SysML constraints -\u003e All satisfied=True", "decision_basis": "Deterministic AST Constraint Evaluation over SysML v2 Model", "prev_hash": "d5fa62b909f8c61044ef1f6d5cd8bafeaa76b7ddcd55c03d0cd9be9b74a28092", "record_hash": "e9b67a7354db80b99b87bc35f2fcaa3ac1cd92fd38ac48f569dd6856a53e778f"}, {"timestamp": "2026-11-20T08:51:11.062011+00:00", "action": "Closed-Loop MBSE V-Model", "rflp_phase": "Requirements", "domain": "green_h2_electrolyzer", "inputs": {"domain_id": "green_h2_electrolyzer", "include_builtin_catalog": true, "inputs": {"target_h2_rate_kgh": 22.0}, "max_acceptable_pf_pct": 0.5, "max_acceptable_rpn": 119, "required_safety_margin_pct": 10.0}, "result_summary": "[green_h2_electrolyzer] Converged=True in 1 iter(s) (Self-healed=False) -\u003e Selected='Sunfire Hylink Alkaline 2.0MW'", "decision_basis": "Closed-Loop INCOSE/Fraunhofer V-Model (ISO 22734 / Faraday Law of Electrolysis / IEC 60079)", "prev_hash": "e9b67a7354db80b99b87bc35f2fcaa3ac1cd92fd38ac48f569dd6856a53e778f", "record_hash": "4fd93dc901d1d709e2a8d53af5cd18bffc1ae551f83ad263e740f5111f6ec013"}, {"timestamp": "2026-11-20T08:51:11.108677+00:00", "action": "Universal Physics Solve", "rflp_phase": "Physical", "domain": "biophysics_scaling", "inputs": {"constraints": ["sigma_bone \u003c= 150 MPa"], "domain": "biophysics_scaling", "equations": ["mass = rho_body * L_size**3", "weight = mass * g0", "A_bone = k_bone_area * L_size**2", "sigma_bone = weight / A_bone"], "expected_units": {"sigma_bone": "MPa"}, "knowns": {"L_size": "4.0 m", "k_bone_area": 0.04, "rho_body": "1050 kg/m**3"}, "question_or_hypothesis": "Why cannot terrestrial animals scale isometrically to 10x size without bone fracture?"}, "result_summary": "Causal Proof [sigma_bone=1.029698 MPa (SI: 1029698.25 kg / m / s ** 2)] | Dominant driver: rho_body (elasticity 1.0, symbolic scaling: 1)", "decision_basis": "Pint Dimensional Proof + SymPy Symbolic Elasticity (sigma_bone = L_size*g0*rho_body/k_bone_area)", "prev_hash": "4fd93dc901d1d709e2a8d53af5cd18bffc1ae551f83ad263e740f5111f6ec013", "record_hash": "12873e0e8e9808eebad30b115ae32eef233b75e7f065f6810219502f8d60f6a6"}, {"timestamp": "2026-11-20T08:51:11.197670+00:00", "action": "Enterprise PLM \u0026 Modular Scaling", "rflp_phase": "Physical", "domain": "enterprise_plm", "inputs": {"allow_modular_parallel_scaling": true, "bom_data": "name,rated_power_mw,capex_musd,eff_lhv_pct,lifetime_kh\nVendorA_2.5MW_Skid,2.5,2.2,65.0,70\nVendorB_10MW_PEM,10.0,8.4,66.5,80\nVendorC_15MW_Alk,15.0,11.2,65.8,90\nVendorD_12.5MW_PEM,12.5,9.9,67.4,82\nVendorE_LowEff_15MW,15.0,9.5,58.0,65\n", "compatibility_constraints": ["eff_lhv_pct \u003e= 62.0"], "criteria": [{"direction": "minimize", "name": "array_total_cost", "unit": "MUSD", "weight": 0.35}, {"direction": "maximize", "name": "eff_lhv_pct", "unit": "%", "weight": 0.35}, {"direction": "maximize", "name": "lifetime_kh", "unit": "khr", "weight": 0.3}], "max_parallel_units": 12, "required_safety_margin_pct": 12.0, "system_name": "45 MW Industrial Green Hydrogen Modular Plant", "total_required_capacity": 45.0, "unit_capacity_column": "rated_power_mw", "unit_cost_column": "capex_musd"}, "result_summary": "Ingested 5 SKUs -\u003e Selected '4x VendorC_15MW_Alk' (N=4, Total Cap=60.0, Margin=25.0%)", "decision_basis": "CSV/JSON PLM Ingestion + N-Parallel Modular Scaling + TOPSIS/FMECA/Monte Carlo", "prev_hash": "12873e0e8e9808eebad30b115ae32eef233b75e7f065f6810219502f8d60f6a6", "record_hash": "7a61685735ae045baf2cb498b623bbf4ff765208d8dcaf166a18414e9c9fa1ed"}, {"timestamp": "2026-11-20T08:51:11.206162+00:00", "action": "Executable SysML Verification", "rflp_phase": "Requirements", "domain": "sysml_v2", "inputs": {"override_attributes": {}, "strict_metamodel": true, "sysml_code": "package SysPilot_PLM_Modular_VendorC_15MW_Alk {\n  package RequirementsPkg {\n    requirement def PlantCapacityReq {\n      doc /* Satisfy plant demand 45.0 with \u003e= 12.0% margin */\n    }\n  }\n  package PhysicalPkg {\n    part def VendorC_15MW_Alk_Module {\n      attribute unitCapacity : Real = 15.0;\n    }\n    part def ModularPlantArray {\n      part modules : VendorC_15MW_Alk_Module [4];\n      attribute requiredCapacity : Real = 45.0;\n      attribute installedArrayCapacity : Real = 60.0;\n      attribute observedMarginPct : Real = 25.0;\n    }\n  }\n  package VerificationAndAllocationsPkg {\n    satisfy RequirementsPkg.PlantCapacityReq by PhysicalPkg.ModularPlantArray;\n    verification def ModularCapacityGate {\n      constraint { ModularPlantArray.installedArrayCapacity \u003e= ModularPlantArray.requiredCapacity \u0026\u0026 ModularPlantArray.observedMarginPct \u003e= 12.0 }\n    }\n  }\n}"}, "result_summary": "Compiled 1 SysML constraints -\u003e All satisfied=True", "decision_basis": "Deterministic AST Constraint Evaluation over SysML v2 Model", "prev_hash": "7a61685735ae045baf2cb498b623bbf4ff765208d8dcaf166a18414e9c9fa1ed", "record_hash": "f94be3a54bedd796b021f5abc757acfa7ffb432315bec5fdd09cec1698615742"}, {"timestamp": "2026-11-20T08:51:11.485783+00:00", "action": "Visual MBSE Cockpit Generation", "rflp_phase": "Logical", "domain": "solar_pv", "inputs": {"domain_id": "solar_pv", "inputs": {"T_min": -10.0, "panel_count": 14}, "max_acceptable_pf_pct": 0.5, "required_safety_margin_pct": 10.0}, "result_summary": "Generated zero-CDN interactive SVG/HTML cockpit for 'solar_pv' -\u003e ABB Trio 900", "decision_basis": "Deterministic Python SVG Coordinate Compiler (Zero LLM Visual Hallucination)", "prev_hash": "f94be3a54bedd796b021f5abc757acfa7ffb432315bec5fdd09cec1698615742", "record_hash": "cd558fd5c2ed9a6b8739d2eb2e2270dae41e58c9c0ccbca13bb4254ba441fd43"}, {"timestamp": "2026-11-20T08:51:11.603934+00:00", "action": "Visual MBSE Cockpit Generation", "rflp_phase": "Logical", "domain": "aerospace_orbital", "inputs": {"domain_id": "aerospace_orbital", "inputs": {}, "max_acceptable_pf_pct": 0.5, "required_safety_margin_pct": 10.0}, "result_summary": "Generated zero-CDN interactive SVG/HTML cockpit for 'aerospace_orbital' -\u003e Busek BHT-600 Solar-Electric Hall", "decision_basis": "Deterministic Python SVG Coordinate Compiler (Zero LLM Visual Hallucination)", "prev_hash": "cd558fd5c2ed9a6b8739d2eb2e2270dae41e58c9c0ccbca13bb4254ba441fd43", "record_hash": "e360af91a3e2d2793cede4ba975861ea1217c53ec0c2ba6e146f909bf348ee6b"}, {"timestamp": "2026-11-20T08:51:11.809855+00:00", "action": "Closed-Loop MBSE V-Model", "rflp_phase": "Requirements", "domain": "solar_pv", "inputs": {"domain_id": "solar_pv", "include_builtin_catalog": true, "inputs": {"T_min": -10.0, "panel_count": 14}, "max_acceptable_pf_pct": 0.5, "max_acceptable_rpn": 119, "required_safety_margin_pct": 10.0}, "result_summary": "[solar_pv] Converged=True in 2 iter(s) (Self-healed=True) -\u003e Selected='ABB Trio 900'", "decision_basis": "Closed-Loop INCOSE/Fraunhofer V-Model (IEC 62548 / IEC 62109)", "prev_hash": "e360af91a3e2d2793cede4ba975861ea1217c53ec0c2ba6e146f909bf348ee6b", "record_hash": "7b15065d6f42ac8488f0e78c1a66a82021b090c7dd95ed149bb3bed97436e13d"}, {"timestamp": "2026-11-20T08:51:11.821145+00:00", "action": "Executable SysML Verification", "rflp_phase": "Requirements", "domain": "sysml_v2", "inputs": {"override_attributes": {}, "strict_metamodel": true, "sysml_code": "package SysPilot_VModel_SOLAR_PV {\n  doc /* Certified Standard: IEC 62548 / IEC 62109 | Catalog: Certified Built-In Domain Catalog (solar_pv: 8 SKUs) | V-Model Converged: True in 2 iteration(s) */\n\n  package RequirementsPkg {\n    requirement def RFLP_PV_01 {\n      doc /* IEC 62548 Cold-Start String Voltage \u003c= V_max (779.52 V) */\n    }\n    requirement def RFLP_PV_02 {\n      doc /* Hot-Cell (70 degC) MPPT Voltage \u003e= V_mppt_min (531.79 V) */\n    }\n    requirement def RFLP_PV_03 {\n      doc /* Array Sizing (7.0 kW) \u0026 High Conversion Efficiency */\n    }\n    requirement def DerivedSafetyReq_1 {\n      doc /* REQ-DERIVED-01: Prune 'Fronius Symo' due to V\u0026V gate violation (Min physical safety margin (8.29%) \u003c required derating (10.0%)) and enforce \u003e= 10.0% physical safety margin with Pf \u003c= 0.5%. */\n    }\n  }\n\n  package FunctionalPkg {\n    action def DC_Overvoltage_Surge;\n    action def Continuous_Perturb_and_Observe_MPPT_Tracking;\n    action def Three_Phase_PWM_DC_to_AC_Inversion;\n  }\n\n  package LogicalPkg {\n    port def FlowPort {\n      attribute flowMagnitude : Real;\n    }\n    part def PVString {\n      attribute statusActive : Integer = 1;\n    }\n    part def MPPTTrackerController {\n      attribute statusActive : Integer = 1;\n    }\n    part def IGBTBridge {\n      in port dcLinkIn : FlowPort;\n      out port acGridOut : FlowPort;\n    }\n    part def InverterDCBus {\n      out port dcBusOut : FlowPort;\n    }\n    part def PointOfCommonCoupling {\n      in port gridFeedIn : FlowPort;\n    }\n    part def IntegratedLogicalContext {\n      part pVString : PVString;\n      part mPPTTrackerController : MPPTTrackerController;\n      part iGBTBridge : IGBTBridge;\n      part inverterDCBus : InverterDCBus;\n      part pointOfCommonCoupling : PointOfCommonCoupling;\n      connect inverterDCBus.dcBusOut to iGBTBridge.dcLinkIn;\n      connect iGBTBridge.acGridOut to pointOfCommonCoupling.gridFeedIn;\n    }\n  }\n\n  package PhysicalPkg {\n    part def ABB_Trio_900 {\n      attribute v_cold : Real = 779.52; // [V]\n      attribute v_mpp_hot : Real = 531.79; // [V]\n      attribute array_power_kw : Real = 7.0; // [kW]\n      attribute comp_v_limit : Real = 900.0;\n      attribute comp_mppt_min : Real = 200.0;\n      attribute comp_rated_power_kw : Real = 10.0;\n      attribute comp_cost_usd : Real = 3100.0;\n      attribute comp_lcoe_usd_kwh : Real = 0.075;\n      attribute comp_efficiency_pct : Real = 98.6;\n    }\n  }\n\n  package VerificationAndAllocationsPkg {\n    satisfy RequirementsPkg.RFLP_PV_01 by PhysicalPkg.ABB_Trio_900;\n    satisfy RequirementsPkg.RFLP_PV_02 by PhysicalPkg.ABB_Trio_900;\n    satisfy RequirementsPkg.RFLP_PV_03 by PhysicalPkg.ABB_Trio_900;\n    satisfy RequirementsPkg.DerivedSafetyReq_1 by PhysicalPkg.ABB_Trio_900;\n    allocate FunctionalPkg.DC_Overvoltage_Surge to LogicalPkg.PVString;\n    allocate FunctionalPkg.Continuous_Perturb_and_Observe_MPPT_Tracking to LogicalPkg.MPPTTrackerController;\n    allocate FunctionalPkg.Three_Phase_PWM_DC_to_AC_Inversion to LogicalPkg.IGBTBridge;\n    allocate LogicalPkg.PVString to PhysicalPkg.ABB_Trio_900;\n    allocate LogicalPkg.MPPTTrackerController to PhysicalPkg.ABB_Trio_900;\n    allocate LogicalPkg.IGBTBridge to PhysicalPkg.ABB_Trio_900;\n    allocate LogicalPkg.InverterDCBus to PhysicalPkg.ABB_Trio_900;\n    allocate LogicalPkg.PointOfCommonCoupling to PhysicalPkg.ABB_Trio_900;\n    verification def RightOfV_SafetyAndReliabilityGate {\n      attribute observedMinMarginPct : Real = 13.39;\n      attribute monteCarloPfPct : Real = 0.0;\n      attribute fmecaMaxRpn : Integer = 64;\n      constraint { observedMinMarginPct \u003e= 10.0 \u0026\u0026 monteCarloPfPct \u003c= 0.5 \u0026\u0026 fmecaMaxRpn \u003c= 119 }\n    }\n  }\n}\n"}, "result_summary": "Compiled 1 SysML constraints -\u003e All satisfied=True", "decision_basis": "Deterministic AST Constraint Evaluation over SysML v2 Model", "prev_hash": "7b15065d6f42ac8488f0e78c1a66a82021b090c7dd95ed149bb3bed97436e13d", "record_hash": "e19b8f5d141bd62719973e2eaf2ac87ba66a767a9d0779337bb22dc7a231908b"}, {"timestamp": "2026-11-20T08:51:12.038911+00:00", "action": "Closed-Loop MBSE V-Model", "rflp_phase": "Requirements", "domain": "solar_pv", "inputs": {"custom_catalog": "name,v_limit,mppt_min,rated_power_kw,cost_usd,lcoe_usd_kwh,efficiency_pct,supply_risk\nSMA Hybrid 800,800.0,200.0,8.0,3200.0,0.069,98.4,Low\nHuawei Sun2000,832.5,200.0,10.0,2600.0,0.061,98.1,Med\nABB Trio 900,900.0,200.0,10.0,3100.0,0.075,98.6,Low\nSunny Tripower,750.0,200.0,8.0,2900.0,0.070,97.9,Low\nFronius Symo,850.0,200.0,8.2,2800.0,0.065,98.3,Low\nGoodWe SDT G2,780.0,200.0,8.0,2200.0,0.058,97.5,High\nSolarEdge SE10K,900.0,200.0,10.0,3400.0,0.072,99.0,Low\nSungrow SG110CX,1100.0,200.0,110.0,3800.0,0.055,98.7,Med\n", "domain_id": "solar_pv", "include_builtin_catalog": false, "inputs": {"T_min": -10.0, "panel_count": 14}, "max_acceptable_pf_pct": 0.5, "max_acceptable_rpn": 119, "required_safety_margin_pct": 10.0}, "result_summary": "[solar_pv] Converged=True in 2 iter(s) (Self-healed=True) -\u003e Selected='ABB Trio 900'", "decision_basis": "Closed-Loop INCOSE/Fraunhofer V-Model (IEC 62548 / IEC 62109)", "prev_hash": "e19b8f5d141bd62719973e2eaf2ac87ba66a767a9d0779337bb22dc7a231908b", "record_hash": "20d410467e14eb4fbbb056e702b144cce698d0874a3308027bda318031ad634f"}, {"timestamp": "2026-11-20T08:51:12.143495+00:00", "action": "Closed-Loop MBSE V-Model", "rflp_phase": "Requirements", "domain": "aerospace_orbital", "inputs": {"custom_catalog": "name,isp_s,max_delta_v_ms,thruster_power_w,dry_module_mass_kg,trl_reliability_score,cost_kusd\nAerojet Bipropellant MON-MMH R-4D,318.0,2850.0,45.0,38.0,9.8,920.0\nBusek BHT-600 Solar-Electric Hall,1550.0,4200.0,600.0,26.0,9.2,780.0\nSafran PPS-1350G Hall Thruster,1780.0,5100.0,1350.0,31.0,9.5,1150.0\nArianeGroup Hydrazine Monoprop 200N,228.0,1450.0,30.0,29.0,9.9,540.0\nDawn Aerospace Green Biprop B20,292.0,2450.0,55.0,34.0,8.8,610.0\nQinetiQ T6 Kaufman Gridded Ion,4100.0,7500.0,4500.0,48.0,9.4,2100.0\n", "domain_id": "aerospace_orbital", "include_builtin_catalog": false, "inputs": {"dry_mass_kg": 450.0, "heliocentric_distance_au": 1.524, "max_wet_mass_kg": 620.0, "orbit_altitude_km": 400.0, "payload_power_w": 750.0, "target_delta_v_ms": 2600.0}, "max_acceptable_pf_pct": 0.5, "max_acceptable_rpn": 119, "required_safety_margin_pct": 10.0}, "result_summary": "[aerospace_orbital] Converged=True in 1 iter(s) (Self-healed=False) -\u003e Selected='Busek BHT-600 Solar-Electric Hall'", "decision_basis": "Closed-Loop INCOSE/Fraunhofer V-Model (NASA SP-8072 / ECSS-E-ST-20C / Kepler-Tsiolkovsky)", "prev_hash": "20d410467e14eb4fbbb056e702b144cce698d0874a3308027bda318031ad634f", "record_hash": "a026287c14e5c253e18a69766c10e6a98edab9ced757c92a198e5730f8aefa19"}, {"timestamp": "2026-11-20T08:51:12.364810+00:00", "action": "Closed-Loop MBSE V-Model", "rflp_phase": "Requirements", "domain": "solar_pv", "inputs": {"domain_id": "solar_pv", "include_builtin_catalog": true, "inputs": {"T_min": -10.0, "alpha_vmp": -0.0025, "alpha_voc": -0.0025, "panel_count": 14, "power_stc": 500.0, "vmp_stc": 42.8, "voc_stc": 51.2}, "max_acceptable_pf_pct": 0.5, "max_acceptable_rpn": 119, "required_safety_margin_pct": 10.0}, "result_summary": "[solar_pv] Converged=True in 2 iter(s) (Self-healed=True) -\u003e Selected='ABB Trio 900'", "decision_basis": "Closed-Loop INCOSE/Fraunhofer V-Model (IEC 62548 / IEC 62109)", "prev_hash": "a026287c14e5c253e18a69766c10e6a98edab9ced757c92a198e5730f8aefa19", "record_hash": "d4b59086d6118bf27e421832695da4565aebc8beecfec76d1555e6a4814b6cd1"}, {"timestamp": "2026-11-20T08:51:12.719505+00:00", "action": "Closed-Loop MBSE V-Model", "rflp_phase": "Requirements", "domain": "aerospace_orbital", "inputs": {"custom_catalog": "name,isp_s,max_delta_v_ms,thruster_power_w,dry_module_mass_kg,trl_reliability_score,cost_kusd\nAerojet Bipropellant MON-MMH R-4D,318.0,2850.0,45.0,38.0,9.8,920.0\nBusek BHT-600 Solar-Electric Hall,1550.0,4200.0,600.0,26.0,9.2,780.0\nSafran PPS-1350G Hall Thruster,1780.0,5100.0,1350.0,31.0,9.5,1150.0\nArianeGroup Hydrazine Monoprop 200N,228.0,1450.0,30.0,29.0,9.9,540.0\nDawn Aerospace Green Biprop B20,292.0,2450.0,55.0,34.0,8.8,610.0\nQinetiQ T6 Kaufman Gridded Ion,4100.0,7500.0,4500.0,48.0,9.4,2100.0\n", "domain_id": "aerospace_orbital", "include_builtin_catalog": false, "inputs": {"dry_mass_kg": 450.0, "heliocentric_distance_au": 1.524, "max_wet_mass_kg": 620.0, "orbit_altitude_km": 400.0, "payload_power_w": 750.0, "target_delta_v_ms": 2600.0}, "max_acceptable_pf_pct": 0.5, "max_acceptable_rpn": 119, "required_safety_margin_pct": 10.0}, "result_summary": "[aerospace_orbital] Converged=True in 1 iter(s) (Self-healed=False) -\u003e Selected='Busek BHT-600 Solar-Electric Hall'", "decision_basis": "Closed-Loop INCOSE/Fraunhofer V-Model (NASA SP-8072 / ECSS-E-ST-20C / Kepler-Tsiolkovsky)", "prev_hash": "d4b59086d6118bf27e421832695da4565aebc8beecfec76d1555e6a4814b6cd1", "record_hash": "b702eb6875308aa00077718c200a86a64babf5eac32281f8f411ae36b86c31eb"}, {"timestamp": "2026-11-20T08:51:13.061544+00:00", "action": "Enterprise PLM \u0026 Modular Scaling", "rflp_phase": "Physical", "domain": "enterprise_plm", "inputs": {"allow_modular_parallel_scaling": true, "bom_data": "name,rated_power_mw,capex_musd,eff_lhv_pct,lifetime_kh\nNel_A485_2.5MW_Alk,2.5,2.2,65.0,70\nSiemens_Silyzer300_10MW_PEM,10.0,8.4,66.5,80\nThyssenkrupp_Nucera_20MW_Alk,20.0,14.8,65.8,90\nITM_Trident_12.5MW_PEM,12.5,9.9,67.4,82\nPlugPower_EX4250D_10MW_PEM,10.0,9.1,63.2,72\nGeneric_LowEff_15MW_Alk,15.0,9.5,58.0,65\n", "compatibility_constraints": ["eff_lhv_pct \u003e= 62.0"], "criteria": [{"direction": "minimize", "name": "array_total_cost", "unit": "MUSD", "weight": 0.45}, {"direction": "maximize", "name": "eff_lhv_pct", "unit": "%", "weight": 0.35}, {"direction": "maximize", "name": "lifetime_kh", "unit": "khr", "weight": 0.2}], "max_parallel_units": 12, "required_safety_margin_pct": 12.0, "system_name": "45 MW Industrial Green Hydrogen Plant", "total_required_capacity": 45.0, "unit_capacity_column": "rated_power_mw", "unit_cost_column": "capex_musd"}, "result_summary": "Ingested 6 SKUs -\u003e Selected '3x Thyssenkrupp_Nucera_20MW_Alk' (N=3, Total Cap=60.0, Margin=25.0%)", "decision_basis": "CSV/JSON PLM Ingestion + N-Parallel Modular Scaling + TOPSIS/FMECA/Monte Carlo", "prev_hash": "b702eb6875308aa00077718c200a86a64babf5eac32281f8f411ae36b86c31eb", "record_hash": "6fbcea1552d4b214a269c129e9fc3afc67aa89df639ba53abf5d49704d10311a"}];
+  const chain = {"integrity_verified": true, "hash_algorithm": "SHA-256", "genesis_anchor": "GENESIS_SYSPILOT_SHA256_ROOT", "total_inspected": 18, "cryptographically_verified_entries": 18, "legacy_v2_entries": 0, "head_hash": "6fbcea1552d4b214a269c129e9fc3afc67aa89df639ba53abf5d49704d10311a", "tampered_entries": []};
+
+  const tamperedIds = new Set((chain.tampered_entries || []).map(t => t.id));
+
+  // ── Integrity Banner ──
+  const bannerEl = document.getElementById('integrity-banner');
+  if (chain.integrity_verified) {
+    bannerEl.innerHTML = `
+      <div class="integrity-banner intact">
+        <span class="icon">&#x2714;</span>
+        <div>
+          <div>Hash Chain Intact — No Tampering Detected</div>
+          <div class="integrity-details">
+            <span>Algorithm: ${chain.hash_algorithm}</span>
+            <span>Verified: ${chain.cryptographically_verified_entries} entries</span>
+            <span>Legacy (unhashed): ${chain.legacy_v2_entries}</span>
+          </div>
+        </div>
+      </div>`;
+  } else {
+    bannerEl.innerHTML = `
+      <div class="integrity-banner broken">
+        <span class="icon">&#x2718;</span>
+        <div>
+          <div>Hash Chain Broken — ${(chain.tampered_entries || []).length} Tampered Entries Detected</div>
+          <div class="integrity-details">
+            <span>Algorithm: ${chain.hash_algorithm}</span>
+            <span>Verified: ${chain.cryptographically_verified_entries} entries</span>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  // ── Stats ──
+  const phases = {};
+  const domains = new Set();
+  entries.forEach(e => {
+    phases[e.rflp_phase] = (phases[e.rflp_phase] || 0) + 1;
+    domains.add(e.domain);
+  });
+
+  const statsEl = document.getElementById('stats-row');
+  statsEl.innerHTML = `
+    <div class="stat-card"><div class="label">Total Entries</div><div class="value">${entries.length}</div></div>
+    <div class="stat-card"><div class="label">Domains</div><div class="value">${domains.size}</div></div>
+    <div class="stat-card"><div class="label">Chain Verified</div><div class="value">${chain.cryptographically_verified_entries}</div></div>
+    <div class="stat-card"><div class="label">RFLP Phases</div><div class="value">${Object.keys(phases).length}</div></div>
+  `;
+
+  // ── Head Hash ──
+  const headEl = document.getElementById('head-hash');
+  if (chain.head_hash) {
+    headEl.innerHTML = `
+      <div class="head-hash">
+        <div class="dt">Chain Head Hash:</div>
+        <div class="hash-val">${chain.head_hash}</div>
+      </div>`;
+  }
+
+  // ── Domain filter ──
+  const domainSel = document.getElementById('filter-domain');
+  domainSel.innerHTML = '<option value="">All Domains</option>';
+  Array.from(domains).sort().forEach(d => {
+    const opt = document.createElement('option');
+    opt.value = d; opt.textContent = d;
+    domainSel.appendChild(opt);
+  });
+
+  // ── Render entries ──
+  function formatTime(iso) {
+    try {
+      const d = new Date(iso);
+      return d.toLocaleString(undefined, {
+        year: 'numeric', month: 'short', day: 'numeric',
+        hour: '2-digit', minute: '2-digit', second: '2-digit'
+      });
+    } catch { return iso; }
+  }
+
+  function renderEntries(filtered) {
+    const tl = document.getElementById('timeline');
+    if (filtered.length === 0) {
+      tl.innerHTML = '<div class="empty-state">No entries match the current filters.</div>';
+      return;
+    }
+
+    tl.innerHTML = filtered.map((e, i) => {
+      const idx = entries.indexOf(e);
+      const isTampered = tamperedIds.has(idx + 1);
+      const cls = isTampered ? 'entry tampered' : 'entry';
+      const chainIcon = e.record_hash
+        ? (isTampered
+          ? '<span class="chain-link-icon chain-bad" title="Chain broken">&#x26A0;</span>'
+          : '<span class="chain-link-icon chain-ok" title="Chain verified">&#x1F517;</span>')
+        : '';
+
+      const inputsFormatted = (() => {
+        try { return JSON.stringify(e.inputs, null, 2); }
+        catch { return String(e.inputs); }
+      })();
+
+      return `
+        <div class="${cls}" data-idx="${i}">
+          <div class="entry-dot"></div>
+          <div class="entry-header" onclick="this.parentElement.querySelector('.entry-detail').classList.toggle('open')">
+            <span class="entry-id">#${idx + 1}</span>
+            <span class="phase-badge ${e.rflp_phase}">${e.rflp_phase}</span>
+            <span class="entry-action">${e.action}${chainIcon}</span>
+            <span class="entry-domain">${e.domain}</span>
+            <span class="entry-time">${formatTime(e.timestamp)}</span>
+          </div>
+          <div class="entry-detail">
+            <div class="detail-section">
+              <div class="dt">Result Summary</div>
+              <div class="dd">${e.result_summary || '—'}</div>
+            </div>
+            <div class="detail-section">
+              <div class="dt">Decision Basis</div>
+              <div class="dd">${e.decision_basis || '—'}</div>
+            </div>
+            <div class="detail-section">
+              <div class="dt">Input Parameters</div>
+              <div class="inputs-json">${inputsFormatted}</div>
+            </div>
+            ${e.record_hash ? `
+            <div class="hash-row">
+              <div class="hash-box">
+                <div class="dt">Previous Hash</div>
+                <div class="hash-val">${e.prev_hash || 'GENESIS'}</div>
+              </div>
+              <div class="hash-box">
+                <div class="dt">Record Hash</div>
+                <div class="hash-val">${e.record_hash}</div>
+              </div>
+            </div>` : ''}
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  // ── Filtering ──
+  const phaseSel = document.getElementById('filter-phase');
+  const searchIn = document.getElementById('filter-search');
+
+  function applyFilters() {
+    let filtered = entries.slice().reverse();
+    const phase = phaseSel.value;
+    const domain = domainSel.value;
+    const q = searchIn.value.toLowerCase();
+    if (phase) filtered = filtered.filter(e => e.rflp_phase === phase);
+    if (domain) filtered = filtered.filter(e => e.domain === domain);
+    if (q) filtered = filtered.filter(e =>
+      e.action.toLowerCase().includes(q) ||
+      e.result_summary.toLowerCase().includes(q) ||
+      e.domain.toLowerCase().includes(q)
+    );
+    renderEntries(filtered);
+  }
+
+  phaseSel.addEventListener('change', applyFilters);
+  domainSel.addEventListener('change', applyFilters);
+  searchIn.addEventListener('input', applyFilters);
+
+  applyFilters();
+})();
+</script>
+</body>
+</html>

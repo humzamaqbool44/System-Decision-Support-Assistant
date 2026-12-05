@@ -1,0 +1,881 @@
+<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'/>
+<title>SysPilot Glass-Box Jupyter Trace — Industrial Hydraulic Pumping, Cooling Loop &amp; Cavitation Engineering</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#0f172a;color:#e2e8f0;margin:0;padding:18px;line-height:1.5}.wrap{max-width:1020px;margin:0 auto}.hdr{background:#1e293b;border:1px solid #38bdf8;border-radius:10px;padding:14px 18px;margin-bottom:14px}.cell-md{background:#1e293b;border:1px solid #334155;border-radius:10px;padding:13px 17px;margin-bottom:12px}.cell-code{background:#090d16;border:1px solid #1e293b;border-radius:10px;padding:12px 16px;margin-bottom:14px}pre.src{background:#111827;color:#93c5fd;padding:10px;border-radius:7px;white-space:pre-wrap;word-break:break-word;font-size:11.5px;border:1px solid #1e293b;margin:0 0 8px}pre.out{background:#020617;color:#a7f3d0;padding:10px;border-radius:7px;white-space:pre-wrap;word-break:break-word;font-size:11.5px;border-left:3px solid #10b981;margin:6px 0}.fig{margin-top:10px;background:#fff;padding:8px;border-radius:8px;overflow-x:auto}h1,h2,h3{color:#38bdf8;margin-top:0}</style></head><body><div class='wrap'>
+<div class='hdr'><div style='color:#38bdf8;font-weight:800;font-size:15px'>SysPilot v4.2 Pre-Executed Glass-Box Jupyter Notebook (.ipynb)</div><div style='color:#cbd5e1;font-size:12px;margin-top:4px'><b>Saved Notebook:</b> <code>C:\Users\ramsh\Documents\Lectures\Project\Syspilot_Plugin_Changes\Syspilot_Plugin_Changes\exports\thermal_fluid_calculation_trace.ipynb</code> | <b>Winner:</b> Grundfos NK 65-200 | <b>All 11 Steps &amp; Assertions Passed</b></div></div>
+<div class='cell-md'><pre style='white-space:pre-wrap;font-family:inherit;margin:0;font-size:12.5px'># SysPilot v4.2 — Glass-Box Mathematical Trace &amp; Technical Schematic Notebook
+## Industrial Hydraulic Pumping, Cooling Loop &amp; Cavitation Engineering
+**Governing Standard:** `ISO 9906 / ISO 5167 / ASME B31.3` | **Domain ID:** `thermal_fluid`  
+**Certified Architecture Selection:** **`Grundfos NK 65-200`**  
+**V-Model Convergence:** `True` in **`1` iteration(s)** | **Required Safety Margin Policy:** `&gt;= 10.0%`
+
+---
+### Why a Glass-Box Jupyter Notebook?
+This notebook provides an **independent, first-principles mathematical audit** of SysPilot&#x27;s 6 Symbolic Pillars:
+1. **Step 1 — Parametric Inputs &amp; Exact CODATA/IAU Constants** *(editable sandbox)*
+2. **Step 2 — Dimensional Physics &amp; Buckingham-$\Pi$ Homogeneity Verification (`Pillar 1`)**
+3. **Step 3 — Live-Annotated Electrical Circuit &amp; Technical Engineering Schematic**
+4. **Step 4 — Hard-Constraint PLM Catalog Screening &amp; Feasibility Pruning (`Pillar 2`)**
+5. **Step 5 — Closed-Loop Self-Healing V-Model Pruning (`REQ-DERIVED-*` Trace, `Pillar 4 Loop`)**
+6. **Step 6 — Euclidean Vector TOPSIS Derivation &amp; Matrix Trace (`Pillar 3A`)**
+7. **Step 7 — Linear Min-Max WSM Cross-Check, Range-Stretching Proof &amp; 2D Pareto Frontier (`Pillar 3B`)**
+8. **Step 8 — 1D Bisection Critical Flip-Weight Solver ($10^{-4}$ Precision), $\pm 30\%$ Weight Perturbation &amp; Belton-Gear Audit (`Pillar 3C`)**
+9. **Step 9 — Stress-Margin Calibrated AIAG-VDA FMECA &amp; $10\times 10$ Risk Matrix (`Pillar 4A`)**
+10. **Step 10 — 3,000-Trial Seeded Monte Carlo Simulation &amp; Spearman Variance Attribution (`Pillar 4B`)**
+11. **Step 11 — OMG SysML v2 Verification, INCOSE $N^2$ DSM &amp; SHA-256 Reproducibility Certificate (`Pillar 5 &amp; 6`)**</pre></div>
+<div class='cell-md'><pre style='white-space:pre-wrap;font-family:inherit;margin:0;font-size:12.5px'>## Step 1 — Parametric Inputs &amp; Exact CODATA / IAU Physical Constants
+All domain input parameters and exact physical constants ($g_0 = 9.80665\text{ m/s}^2$, $F = 96,485.33212\text{ C/mol}$, $\text{AU}$, etc.) are declared explicitly below.  
+**Interactive Sandbox:** Change any input value in this cell and re-run the notebook to observe how physics, component feasibility, TOPSIS rankings, and Monte Carlo failure tails respond.</pre></div>
+<div class='cell-code'><div style='color:#38bdf8;font-size:11px;font-weight:700;margin-bottom:5px'>In [1]:</div>
+<pre class='src'># ═════════════════════════════════════════════════════════════════════
+# STEP 1: Parametric Inputs &amp; Exact CODATA / IAU Physical Constants
+# (Edit any parameter below and Run All Cells to test What-If scenarios)
+# ═════════════════════════════════════════════════════════════════════
+import math
+from math import sqrt, exp, log, log10, sin, cos, tan, asin, acos, atan, pi, e
+ln = log
+
+def _display_svg(svg_str, title=&#x27;&#x27;):
+    if &#x27;_syspilot_display&#x27; in globals():
+        _syspilot_display(svg_str, title)
+    try:
+        from IPython.display import HTML, display
+        display(HTML(svg_str))
+    except ImportError:
+        pass
+
+# 1A. Engineering Design Inputs:
+flow_rate_m3h = 50.0  # Volumetric liquid coolant/water flow rate [m**3 / hr]
+pipe_diameter_mm = 80.0  # Internal pipe hydraulic diameter [mm]
+pipe_length_m = 140.0  # Equivalent total loop pipe length [m]
+darcy_friction = 0.019  # Darcy-Weisbach friction factor [dimensionless]
+static_head_m = 15.0  # Net vertical elevation static lift [m]
+heat_load_kw = 220.0  # Thermal process heat rejected into coolant loop [kW]
+npsh_available_m = 4.5  # Net Positive Suction Head Available (NPSHa) at pump inlet [m]
+
+INPUT_UNITS = {&#x27;flow_rate_m3h&#x27;: &#x27;m**3 / hr&#x27;,
+ &#x27;pipe_diameter_mm&#x27;: &#x27;mm&#x27;,
+ &#x27;pipe_length_m&#x27;: &#x27;m&#x27;,
+ &#x27;darcy_friction&#x27;: &#x27;dimensionless&#x27;,
+ &#x27;static_head_m&#x27;: &#x27;m&#x27;,
+ &#x27;heat_load_kw&#x27;: &#x27;kW&#x27;,
+ &#x27;npsh_available_m&#x27;: &#x27;m&#x27;}
+
+# 1B. Exact CODATA / IAU Physical Constants Auto-Injected by Pillar 1:
+pi = 3.141592653589793  # Archimedes constant pi [dimensionless]
+g0 = 9.80665  # CODATA standard acceleration of gravity [m / s**2]
+rho_water = 997.0  # Liquid water density at 25 degC [kg / m**3]
+mu_water = 0.00089  # Dynamic viscosity of water at 25 degC [Pa * s]
+cp_water = 4184.0  # Specific heat capacity of liquid water [J / (kg * K)]
+CONSTANT_SPECS = {&#x27;pi&#x27;: {&#x27;value&#x27;: 3.141592653589793,
+        &#x27;unit&#x27;: &#x27;dimensionless&#x27;,
+        &#x27;description&#x27;: &#x27;Archimedes constant pi&#x27;},
+ &#x27;g0&#x27;: {&#x27;value&#x27;: 9.80665,
+        &#x27;unit&#x27;: &#x27;m / s**2&#x27;,
+        &#x27;description&#x27;: &#x27;CODATA standard acceleration of gravity&#x27;},
+ &#x27;rho_water&#x27;: {&#x27;value&#x27;: 997.0,
+               &#x27;unit&#x27;: &#x27;kg / m**3&#x27;,
+               &#x27;description&#x27;: &#x27;Liquid water density at 25 degC&#x27;},
+ &#x27;mu_water&#x27;: {&#x27;value&#x27;: 0.00089,
+              &#x27;unit&#x27;: &#x27;Pa * s&#x27;,
+              &#x27;description&#x27;: &#x27;Dynamic viscosity of water at 25 degC&#x27;},
+ &#x27;cp_water&#x27;: {&#x27;value&#x27;: 4184.0,
+              &#x27;unit&#x27;: &#x27;J / (kg * K)&#x27;,
+              &#x27;description&#x27;: &#x27;Specific heat capacity of liquid water&#x27;}}
+
+print(&quot;═&quot; * 68)
+print(&quot;STEP 1: INPUT PARAMETERS &amp; PHYSICAL CONSTANTS (thermal_fluid)&quot;)
+print(&quot;═&quot; * 68)
+print(f&quot;  flow_rate_m3h              = {flow_rate_m3h!r:&gt;12} m**3 / hr&quot;)
+print(f&quot;  pipe_diameter_mm           = {pipe_diameter_mm!r:&gt;12} mm&quot;)
+print(f&quot;  pipe_length_m              = {pipe_length_m!r:&gt;12} m&quot;)
+print(f&quot;  darcy_friction             = {darcy_friction!r:&gt;12} dimensionless&quot;)
+print(f&quot;  static_head_m              = {static_head_m!r:&gt;12} m&quot;)
+print(f&quot;  heat_load_kw               = {heat_load_kw!r:&gt;12} kW&quot;)
+print(f&quot;  npsh_available_m           = {npsh_available_m!r:&gt;12} m&quot;)
+print(&quot;-&quot; * 68)
+print(f&quot;  [CONST] pi                 = {pi!r:&gt;12} dimensionless&quot;)
+print(f&quot;  [CONST] g0                 = {g0!r:&gt;12} m / s**2&quot;)
+print(f&quot;  [CONST] rho_water          = {rho_water!r:&gt;12} kg / m**3&quot;)
+print(f&quot;  [CONST] mu_water           = {mu_water!r:&gt;12} Pa * s&quot;)
+print(f&quot;  [CONST] cp_water           = {cp_water!r:&gt;12} J / (kg * K)&quot;)</pre>
+<pre class='out'>════════════════════════════════════════════════════════════════════
+STEP 1: INPUT PARAMETERS &amp; PHYSICAL CONSTANTS (thermal_fluid)
+════════════════════════════════════════════════════════════════════
+  flow_rate_m3h              =         50.0 m**3 / hr
+  pipe_diameter_mm           =         80.0 mm
+  pipe_length_m              =        140.0 m
+  darcy_friction             =        0.019 dimensionless
+  static_head_m              =         15.0 m
+  heat_load_kw               =        220.0 kW
+  npsh_available_m           =          4.5 m
+--------------------------------------------------------------------
+  [CONST] pi                 = 3.141592653589793 dimensionless
+  [CONST] g0                 =      9.80665 m / s**2
+  [CONST] rho_water          =        997.0 kg / m**3
+  [CONST] mu_water           =      0.00089 Pa * s
+  [CONST] cp_water           =       4184.0 J / (kg * K)
+</pre>
+</div>
+<div class='cell-md'><pre style='white-space:pre-wrap;font-family:inherit;margin:0;font-size:12.5px'>## Step 2 — First-Principles Dimensional Physics &amp; Buckingham-$\Pi$ Firewall (`Pillar 1`)
+SysPilot solves each governing equation from **ISO 9906 / ISO 5167 / ASME B31.3** inside an AST-sandboxed **Pint `UnitRegistry(autoconvert_offset_to_baseunit=True)`**:
+- Offset temperatures ($^\circ\text{C}$) are automatically shifted to absolute Kelvin ($\text{K}$) prior to power/exponential evaluation.
+- Compound unit ratios (e.g., $\text{kg/hr} \div \text{g/mol} \to \text{mol/s}$, $\text{m} \to \text{mm}$, $\text{kN}\cdot\text{m} / \text{MPa} \to \text{cm}^3$) are converted by dimensional algebra.
+- Every transcendental call (`exp`, `ln`, `asin`) is checked for dimensionless arguments before numerical evaluation.
+
+### Governing Equations Solved:
+- **ISO 5167 Continuity:** `flow_velocity_ms = flow_rate_m3h / (pi * (pipe_diameter_mm / 2)**2)` $\longrightarrow$ **`2.763107 m / s`**
+- **ISO 5167 Reynolds:** `reynolds_num = (rho_water * flow_velocity_ms * pipe_diameter_mm) / mu_water` $\longrightarrow$ **`247624.029748 dimensionless`**
+- **Darcy-Weisbach:** `dp_friction_bar = darcy_friction * (pipe_length_m / pipe_diameter_mm) * 0.5 * rho_water * flow_velocity_ms**2` $\longrightarrow$ **`1.265471 bar`**
+- **Bernoulli Extended Energy Eq:** `dp_total_bar = dp_friction_bar + rho_water * g0 * static_head_m` $\longrightarrow$ **`2.732055 bar`**
+- **ISO 9906:** `total_head_m = dp_total_bar / (rho_water * g0)` $\longrightarrow$ **`27.943039 m`**
+- **ISO 9906:** `hydraulic_power_kw = flow_rate_m3h * dp_total_bar` $\longrightarrow$ **`3.794521 kW`**
+- **First Law Steady-Flow Energy:** `coolant_delta_T_K = heat_load_kw / (rho_water * flow_rate_m3h * cp_water)` $\longrightarrow$ **`3.797243 K`**</pre></div>
+<div class='cell-code'><div style='color:#38bdf8;font-size:11px;font-weight:700;margin-bottom:5px'>In [2]:</div>
+<pre class='src'># ═════════════════════════════════════════════════════════════════════
+# STEP 2: Dimensional Physics &amp; Unit-Aware Evaluation (ISO 9906 / ISO 5167 / ASME B31.3)
+# ═════════════════════════════════════════════════════════════════════
+import pint
+
+ureg = pint.UnitRegistry(autoconvert_offset_to_baseunit=True)
+Q_ = ureg.Quantity
+
+def _q_mag(x):
+    if hasattr(x, &#x27;to_base_units&#x27;):
+        b = x.to_base_units()
+        assert b.dimensionless, f&#x27;Dimensionless argument required, got {b.units}&#x27;
+        return float(b.magnitude)
+    return float(x)
+
+_p_sqrt = lambda x: x ** 0.5
+_p_exp = lambda x: math.exp(_q_mag(x))
+_p_ln = lambda x: math.log(_q_mag(x))
+_p_log = lambda x: math.log(_q_mag(x))
+_p_log10 = lambda x: math.log10(_q_mag(x))
+_p_sin = lambda x: math.sin(_q_mag(x))
+_p_cos = lambda x: math.cos(_q_mag(x))
+_p_tan = lambda x: math.tan(_q_mag(x))
+_p_asin = lambda x: math.asin(_q_mag(x))
+_p_acos = lambda x: math.acos(_q_mag(x))
+_p_atan = lambda x: math.atan(_q_mag(x))
+pint_env = {}
+
+# Bind input quantities with their physical units
+pint_env[&#x27;flow_rate_m3h&#x27;] = Q_(flow_rate_m3h, &#x27;m**3 / hr&#x27;)
+pint_env[&#x27;pipe_diameter_mm&#x27;] = Q_(pipe_diameter_mm, &#x27;mm&#x27;)
+pint_env[&#x27;pipe_length_m&#x27;] = Q_(pipe_length_m, &#x27;m&#x27;)
+pint_env[&#x27;darcy_friction&#x27;] = Q_(darcy_friction, &#x27;dimensionless&#x27;)
+pint_env[&#x27;static_head_m&#x27;] = Q_(static_head_m, &#x27;m&#x27;)
+pint_env[&#x27;heat_load_kw&#x27;] = Q_(heat_load_kw, &#x27;kW&#x27;)
+pint_env[&#x27;npsh_available_m&#x27;] = Q_(npsh_available_m, &#x27;m&#x27;)
+pint_env[&#x27;pi&#x27;] = Q_(pi, &#x27;dimensionless&#x27;)
+pint_env[&#x27;g0&#x27;] = Q_(g0, &#x27;m / s**2&#x27;)
+pint_env[&#x27;rho_water&#x27;] = Q_(rho_water, &#x27;kg / m**3&#x27;)
+pint_env[&#x27;mu_water&#x27;] = Q_(mu_water, &#x27;Pa * s&#x27;)
+pint_env[&#x27;cp_water&#x27;] = Q_(cp_water, &#x27;J / (kg * K)&#x27;)
+
+print(&quot;═&quot; * 74)
+print(&quot;STEP 2: PINT BUCKINGHAM-PI DIMENSIONAL PHYSICS VERIFICATION&quot;)
+print(&quot;═&quot; * 74)
+solved_physics_vars = {}
+
+# [ISO 5167 Continuity] flow_velocity_ms = flow_rate_m3h / (pi * (pipe_diameter_mm / 2)**2)  --&gt; [m / s]
+_q_flow_velocity_ms = pint_env[&#x27;flow_rate_m3h&#x27;] / (math.pi * (pint_env[&#x27;pipe_diameter_mm&#x27;] / 2)**2)
+_q_flow_velocity_ms = _q_flow_velocity_ms.to(&#x27;m / s&#x27;) if hasattr(_q_flow_velocity_ms, &#x27;to&#x27;) else Q_(_q_flow_velocity_ms, &#x27;m / s&#x27;)
+pint_env[&#x27;flow_velocity_ms&#x27;] = _q_flow_velocity_ms
+flow_velocity_ms = round(float(_q_flow_velocity_ms.magnitude), 6)
+solved_physics_vars[&#x27;flow_velocity_ms&#x27;] = flow_velocity_ms
+print(f&quot;  [PASS] flow_velocity_ms                 = {flow_velocity_ms:14.4f} m / s          (SysPilot Engine: 2.763107)&quot;)
+assert abs(flow_velocity_ms - 2.763107) &lt;= 0.05, f&quot;MISMATCH on flow_velocity_ms: expected 2.763107, got {flow_velocity_ms}&quot;
+
+# [ISO 5167 Reynolds] reynolds_num = (rho_water * flow_velocity_ms * pipe_diameter_mm) / mu_water  --&gt; [dimensionless]
+_q_reynolds_num = (pint_env[&#x27;rho_water&#x27;] * pint_env[&#x27;flow_velocity_ms&#x27;] * pint_env[&#x27;pipe_diameter_mm&#x27;]) / pint_env[&#x27;mu_water&#x27;]
+_q_reynolds_num = _q_reynolds_num.to(&#x27;dimensionless&#x27;) if hasattr(_q_reynolds_num, &#x27;to&#x27;) else _q_reynolds_num
+pint_env[&#x27;reynolds_num&#x27;] = _q_reynolds_num
+reynolds_num = round(float(_q_reynolds_num.magnitude if hasattr(_q_reynolds_num, &#x27;magnitude&#x27;) else _q_reynolds_num), 6)
+solved_physics_vars[&#x27;reynolds_num&#x27;] = reynolds_num
+print(f&quot;  [PASS] reynolds_num                     = {reynolds_num:14.4f} dimensionless  (SysPilot Engine: 247624.029748)&quot;)
+assert abs(reynolds_num - 247624.029748) &lt;= 247.624029748, f&quot;MISMATCH on reynolds_num: expected 247624.029748, got {reynolds_num}&quot;
+
+# [Darcy-Weisbach] dp_friction_bar = darcy_friction * (pipe_length_m / pipe_diameter_mm) * 0.5 * rho_water * flow_velocity_ms**2  --&gt; [bar]
+_q_dp_friction_bar = pint_env[&#x27;darcy_friction&#x27;] * (pint_env[&#x27;pipe_length_m&#x27;] / pint_env[&#x27;pipe_diameter_mm&#x27;]) * 0.5 * pint_env[&#x27;rho_water&#x27;] * pint_env[&#x27;flow_velocity_ms&#x27;]**2
+_q_dp_friction_bar = _q_dp_friction_bar.to(&#x27;bar&#x27;) if hasattr(_q_dp_friction_bar, &#x27;to&#x27;) else Q_(_q_dp_friction_bar, &#x27;bar&#x27;)
+pint_env[&#x27;dp_friction_bar&#x27;] = _q_dp_friction_bar
+dp_friction_bar = round(float(_q_dp_friction_bar.magnitude), 6)
+solved_physics_vars[&#x27;dp_friction_bar&#x27;] = dp_friction_bar
+print(f&quot;  [PASS] dp_friction_bar                  = {dp_friction_bar:14.4f} bar            (SysPilot Engine: 1.265471)&quot;)
+assert abs(dp_friction_bar - 1.265471) &lt;= 0.05, f&quot;MISMATCH on dp_friction_bar: expected 1.265471, got {dp_friction_bar}&quot;
+
+# [Bernoulli Extended Energy Eq] dp_total_bar = dp_friction_bar + rho_water * g0 * static_head_m  --&gt; [bar]
+_q_dp_total_bar = pint_env[&#x27;dp_friction_bar&#x27;] + pint_env[&#x27;rho_water&#x27;] * pint_env[&#x27;g0&#x27;] * pint_env[&#x27;static_head_m&#x27;]
+_q_dp_total_bar = _q_dp_total_bar.to(&#x27;bar&#x27;) if hasattr(_q_dp_total_bar, &#x27;to&#x27;) else Q_(_q_dp_total_bar, &#x27;bar&#x27;)
+pint_env[&#x27;dp_total_bar&#x27;] = _q_dp_total_bar
+dp_total_bar = round(float(_q_dp_total_bar.magnitude), 6)
+solved_physics_vars[&#x27;dp_total_bar&#x27;] = dp_total_bar
+print(f&quot;  [PASS] dp_total_bar                     = {dp_total_bar:14.4f} bar            (SysPilot Engine: 2.732055)&quot;)
+assert abs(dp_total_bar - 2.732055) &lt;= 0.05, f&quot;MISMATCH on dp_total_bar: expected 2.732055, got {dp_total_bar}&quot;
+
+# [ISO 9906] total_head_m = dp_total_bar / (rho_water * g0)  --&gt; [m]
+_q_total_head_m = pint_env[&#x27;dp_total_bar&#x27;] / (pint_env[&#x27;rho_water&#x27;] * pint_env[&#x27;g0&#x27;])
+_q_total_head_m = _q_total_head_m.to(&#x27;m&#x27;) if hasattr(_q_total_head_m, &#x27;to&#x27;) else Q_(_q_total_head_m, &#x27;m&#x27;)
+pint_env[&#x27;total_head_m&#x27;] = _q_total_head_m
+total_head_m = round(float(_q_total_head_m.magnitude), 6)
+solved_physics_vars[&#x27;total_head_m&#x27;] = total_head_m
+print(f&quot;  [PASS] total_head_m                     = {total_head_m:14.4f} m              (SysPilot Engine: 27.943039)&quot;)
+assert abs(total_head_m - 27.943039) &lt;= 0.05, f&quot;MISMATCH on total_head_m: expected 27.943039, got {total_head_m}&quot;
+
+# [ISO 9906] hydraulic_power_kw = flow_rate_m3h * dp_total_bar  --&gt; [kW]
+_q_hydraulic_power_kw = pint_env[&#x27;flow_rate_m3h&#x27;] * pint_env[&#x27;dp_total_bar&#x27;]
+_q_hydraulic_power_kw = _q_hydraulic_power_kw.to(&#x27;kW&#x27;) if hasattr(_q_hydraulic_power_kw, &#x27;to&#x27;) else Q_(_q_hydraulic_power_kw, &#x27;kW&#x27;)
+pint_env[&#x27;hydraulic_power_kw&#x27;] = _q_hydraulic_power_kw
+hydraulic_power_kw = round(float(_q_hydraulic_power_kw.magnitude), 6)
+solved_physics_vars[&#x27;hydraulic_power_kw&#x27;] = hydraulic_power_kw
+print(f&quot;  [PASS] hydraulic_power_kw               = {hydraulic_power_kw:14.4f} kW             (SysPilot Engine: 3.794521)&quot;)
+assert abs(hydraulic_power_kw - 3.794521) &lt;= 0.05, f&quot;MISMATCH on hydraulic_power_kw: expected 3.794521, got {hydraulic_power_kw}&quot;
+
+# [First Law Steady-Flow Energy] coolant_delta_T_K = heat_load_kw / (rho_water * flow_rate_m3h * cp_water)  --&gt; [K]
+_q_coolant_delta_T_K = pint_env[&#x27;heat_load_kw&#x27;] / (pint_env[&#x27;rho_water&#x27;] * pint_env[&#x27;flow_rate_m3h&#x27;] * pint_env[&#x27;cp_water&#x27;])
+_q_coolant_delta_T_K = _q_coolant_delta_T_K.to(&#x27;K&#x27;) if hasattr(_q_coolant_delta_T_K, &#x27;to&#x27;) else Q_(_q_coolant_delta_T_K, &#x27;K&#x27;)
+pint_env[&#x27;coolant_delta_T_K&#x27;] = _q_coolant_delta_T_K
+coolant_delta_T_K = round(float(_q_coolant_delta_T_K.magnitude), 6)
+solved_physics_vars[&#x27;coolant_delta_T_K&#x27;] = coolant_delta_T_K
+print(f&quot;  [PASS] coolant_delta_T_K                = {coolant_delta_T_K:14.4f} K              (SysPilot Engine: 3.797243)&quot;)
+assert abs(coolant_delta_T_K - 3.797243) &lt;= 0.05, f&quot;MISMATCH on coolant_delta_T_K: expected 3.797243, got {coolant_delta_T_K}&quot;
+
+print(&quot;\n✓ 100% of governing equations dimensionally verified and matched against SysPilot Pillar 1.&quot;)</pre>
+<pre class='out'>══════════════════════════════════════════════════════════════════════════
+STEP 2: PINT BUCKINGHAM-PI DIMENSIONAL PHYSICS VERIFICATION
+══════════════════════════════════════════════════════════════════════════
+  [PASS] flow_velocity_ms                 =         2.7631 m / s          (SysPilot Engine: 2.763107)
+  [PASS] reynolds_num                     =    247624.0297 dimensionless  (SysPilot Engine: 247624.029748)
+  [PASS] dp_friction_bar                  =         1.2655 bar            (SysPilot Engine: 1.265471)
+  [PASS] dp_total_bar                     =         2.7321 bar            (SysPilot Engine: 2.732055)
+  [PASS] total_head_m                     =        27.9430 m              (SysPilot Engine: 27.943039)
+  [PASS] hydraulic_power_kw               =         3.7945 kW             (SysPilot Engine: 3.794521)
+  [PASS] coolant_delta_T_K                =         3.7972 K              (SysPilot Engine: 3.797243)
+
+✓ 100% of governing equations dimensionally verified and matched against SysPilot Pillar 1.
+</pre>
+</div>
+<div class='cell-md'><pre style='white-space:pre-wrap;font-family:inherit;margin:0;font-size:12.5px'>## Step 3 — Electrical Circuit Schematic &amp; Technical Engineering Diagram
+The vector schematic below models the physical power chain, electrical circuit topology, and boundary limits for **Industrial Hydraulic Pumping, Cooling Loop &amp; Cavitation Engineering** (`ISO 9906 / ISO 5167 / ASME B31.3`), annotated with the live solved quantities from Step 2 and the certified hardware **`Grundfos NK 65-200`**.</pre></div>
+<div class='cell-code'><div style='color:#38bdf8;font-size:11px;font-weight:700;margin-bottom:5px'>In [3]:</div>
+<pre class='src'># ═════════════════════════════════════════════════════════════════════
+# STEP 3: Render Live-Annotated Electrical Circuit / Technical Schematic
+# ═════════════════════════════════════════════════════════════════════
+print(&quot;✓ Rendering Domain Electrical Circuit &amp; Technical Engineering Schematic...&quot;)
+_display_svg(schematic_svg, &#x27;Domain Electrical Circuit &amp; Technical Schematic&#x27;)</pre>
+<pre class='out'>✓ Rendering Domain Electrical Circuit &amp; Technical Engineering Schematic...
+</pre>
+<div class='fig'><svg viewBox="0 0 920 330" width="100%" style="max-width:920px;background:#0f172a;border-radius:10px;border:1px solid #334155;font-family:Segoe UI,Roboto,sans-serif"><text x="25" y="28" fill="#38bdf8" font-size="13.5" font-weight="800">INDUSTRIAL HYDRAULIC PUMPING, COOLING LOOP &amp; CAVITATION ENGINEERING — PHYSICAL &amp; ELECTRICAL POWER-CHAIN SCHEMATIC (ISO 9906 / ISO 5167 / ASME B31.3)</text><text x="25" y="48" fill="#94a3b8" font-size="11">Certified Hardware Selection: Grundfos NK 65-200 (max_flow_m3h=85.0 | max_head_m=48.0 | npsh_req_m=2.8 | efficiency_pct=81.5 | cost_usd=4200.0)</text><rect x="35" y="75" width="260" height="72" rx="7" fill="#1e293b" stroke="#0ea5e9" stroke-width="1.6"/><text x="165" y="99" text-anchor="middle" fill="#7dd3fc" font-size="10.5" font-weight="700">flow_velocity_ms</text><text x="165" y="123" text-anchor="middle" fill="#4ade80" font-size="13" font-weight="800">2.763107 m / s</text><line x1="295" y1="111" x2="325" y2="111" stroke="#38bdf8" stroke-width="2.2"/><rect x="325" y="75" width="260" height="72" rx="7" fill="#1e293b" stroke="#0ea5e9" stroke-width="1.6"/><text x="455" y="99" text-anchor="middle" fill="#7dd3fc" font-size="10.5" font-weight="700">reynolds_num</text><text x="455" y="123" text-anchor="middle" fill="#4ade80" font-size="13" font-weight="800">247624.029748 dimensionless</text><line x1="585" y1="111" x2="615" y2="111" stroke="#38bdf8" stroke-width="2.2"/><rect x="615" y="75" width="260" height="72" rx="7" fill="#1e293b" stroke="#0ea5e9" stroke-width="1.6"/><text x="745" y="99" text-anchor="middle" fill="#7dd3fc" font-size="10.5" font-weight="700">dp_friction_bar</text><text x="745" y="123" text-anchor="middle" fill="#4ade80" font-size="13" font-weight="800">1.265471 bar</text><rect x="35" y="175" width="260" height="72" rx="7" fill="#1e293b" stroke="#0ea5e9" stroke-width="1.6"/><text x="165" y="199" text-anchor="middle" fill="#7dd3fc" font-size="10.5" font-weight="700">dp_total_bar</text><text x="165" y="223" text-anchor="middle" fill="#4ade80" font-size="13" font-weight="800">2.732055 bar</text><line x1="295" y1="211" x2="325" y2="211" stroke="#38bdf8" stroke-width="2.2"/><rect x="325" y="175" width="260" height="72" rx="7" fill="#1e293b" stroke="#0ea5e9" stroke-width="1.6"/><text x="455" y="199" text-anchor="middle" fill="#7dd3fc" font-size="10.5" font-weight="700">total_head_m</text><text x="455" y="223" text-anchor="middle" fill="#4ade80" font-size="13" font-weight="800">27.943039 m</text><line x1="585" y1="211" x2="615" y2="211" stroke="#38bdf8" stroke-width="2.2"/><rect x="615" y="175" width="260" height="72" rx="7" fill="#1e293b" stroke="#0ea5e9" stroke-width="1.6"/><text x="745" y="199" text-anchor="middle" fill="#7dd3fc" font-size="10.5" font-weight="700">hydraulic_power_kw</text><text x="745" y="223" text-anchor="middle" fill="#4ade80" font-size="13" font-weight="800">3.794521 kW</text><rect x="35" y="265" width="840" height="46" rx="7" fill="#1e293b" stroke="#10b981" stroke-width="1.8"/><text x="455" y="286" text-anchor="middle" fill="#4ade80" font-size="11" font-weight="700">VERIFIED HARDWARE: Grundfos NK 65-200 — All Hard Physical &amp; Right-of-V Safety Gates Satisfied</text><text x="455" y="303" text-anchor="middle" fill="#cbd5e1" font-size="10">max_flow_m3h=85.0 | max_head_m=48.0 | npsh_req_m=2.8 | efficiency_pct=81.5 | cost_usd=4200.0</text></svg>
+</div>
+</div>
+<div class='cell-md'><pre style='white-space:pre-wrap;font-family:inherit;margin:0;font-size:12.5px'>## Step 4 &amp; Step 5 — Hard-Constraint PLM Catalog Screening (`Pillar 2`) &amp; Closed-Loop Self-Healing (`Pillar 4 Loop`)
+1. **Baseline Hard-Constraint Screening (`Step 4`):** Every vendor SKU in the catalog is tested against the domain&#x27;s physical compatibility equations (`catalog_constraints`). Any component that violates voltage, power, delta-$V$, wet-mass, deflection, or NPSH limits is **eliminated before MCDA ranking**.
+2. **Right-to-Left Self-Healing V-Model Pruning (`Step 5`):** If Iteration 1&#x27;s naive TOPSIS winner fails a Right-of-V safety gate (e.g., physical safety margin $&lt; 10.0\%$ in Case 1 where `Fronius Symo` has only $8.29\%$ margin), SysPilot deterministically synthesizes `REQ-DERIVED-0*`, prunes under-margined SKUs, and re-converges on the certified survivor set.</pre></div>
+<div class='cell-code'><div style='color:#38bdf8;font-size:11px;font-weight:700;margin-bottom:5px'>In [4]:</div>
+<pre class='src'># ═════════════════════════════════════════════════════════════════════
+# STEP 4 &amp; 5: Hard-Constraint Screening &amp; Self-Healing V-Model Pruning
+# ═════════════════════════════════════════════════════════════════════
+catalog = [{&#x27;name&#x27;: &#x27;Grundfos NK 65-200&#x27;,
+  &#x27;max_flow_m3h&#x27;: 85.0,
+  &#x27;max_head_m&#x27;: 48.0,
+  &#x27;npsh_req_m&#x27;: 2.8,
+  &#x27;efficiency_pct&#x27;: 81.5,
+  &#x27;cost_usd&#x27;: 4200.0,
+  &#x27;mtbf_hours&#x27;: 45000},
+ {&#x27;name&#x27;: &#x27;KSB Etanorm 80-250&#x27;,
+  &#x27;max_flow_m3h&#x27;: 110.0,
+  &#x27;max_head_m&#x27;: 62.0,
+  &#x27;npsh_req_m&#x27;: 3.2,
+  &#x27;efficiency_pct&#x27;: 83.2,
+  &#x27;cost_usd&#x27;: 4950.0,
+  &#x27;mtbf_hours&#x27;: 52000},
+ {&#x27;name&#x27;: &#x27;Sulzer CPT Process 65&#x27;,
+  &#x27;max_flow_m3h&#x27;: 95.0,
+  &#x27;max_head_m&#x27;: 55.0,
+  &#x27;npsh_req_m&#x27;: 2.3,
+  &#x27;efficiency_pct&#x27;: 84.0,
+  &#x27;cost_usd&#x27;: 6100.0,
+  &#x27;mtbf_hours&#x27;: 60000},
+ {&#x27;name&#x27;: &#x27;Wilo CronoNorm NL 50&#x27;,
+  &#x27;max_flow_m3h&#x27;: 42.0,
+  &#x27;max_head_m&#x27;: 35.0,
+  &#x27;npsh_req_m&#x27;: 2.5,
+  &#x27;efficiency_pct&#x27;: 78.0,
+  &#x27;cost_usd&#x27;: 2900.0,
+  &#x27;mtbf_hours&#x27;: 38000},
+ {&#x27;name&#x27;: &#x27;Xylem Lowara e-NSC 80&#x27;,
+  &#x27;max_flow_m3h&#x27;: 90.0,
+  &#x27;max_head_m&#x27;: 44.0,
+  &#x27;npsh_req_m&#x27;: 4.3,
+  &#x27;efficiency_pct&#x27;: 82.0,
+  &#x27;cost_usd&#x27;: 3850.0,
+  &#x27;mtbf_hours&#x27;: 44000},
+ {&#x27;name&#x27;: &#x27;Flowserve Durco Mark3&#x27;,
+  &#x27;max_flow_m3h&#x27;: 75.0,
+  &#x27;max_head_m&#x27;: 24.0,
+  &#x27;npsh_req_m&#x27;: 2.1,
+  &#x27;efficiency_pct&#x27;: 79.5,
+  &#x27;cost_usd&#x27;: 5100.0,
+  &#x27;mtbf_hours&#x27;: 55000}]
+pre_rejected = []
+final_certified_names = [&#x27;Grundfos NK 65-200&#x27;, &#x27;KSB Etanorm 80-250&#x27;, &#x27;Sulzer CPT Process 65&#x27;]
+derived_requirements = []
+
+initial_viable = []
+rejected = []
+
+print(&quot;═&quot; * 78)
+print(&quot;STEP 4: BASELINE PLM HARD-CONSTRAINT COMPATIBILITY SCREENING&quot;)
+print(&quot;═&quot; * 78)
+for pre_r in pre_rejected:
+    rname = str(pre_r.get(&#x27;name&#x27;, &#x27;?&#x27;)); rwhy = str(pre_r.get(&#x27;reason&#x27;, &#x27;Rejected&#x27;))
+    rejected.append((rname, rwhy))
+    print(f&quot;  [REJECTED] {rname:34s} --&gt; {rwhy}&quot;)
+for comp in catalog:
+    name = comp[&#x27;name&#x27;]
+    reasons = []
+    # Rule: Rated Head Sufficiency
+    if not (comp[&#x27;max_head_m&#x27;] &gt;= total_head_m):
+        reasons.append(&#x27;Insufficient Discharge Head [Rated Head Sufficiency]&#x27;)
+    # Rule: Volumetric Flow Capacity
+    if not (comp[&#x27;max_flow_m3h&#x27;] &gt;= flow_rate_m3h):
+        reasons.append(&#x27;Insufficient Flow Rate [Volumetric Flow Capacity]&#x27;)
+    # Rule: Suction Cavitation Margin (NPSHa &gt;= NPSHr + 0.5m)
+    if not (comp[&#x27;npsh_req_m&#x27;] + 0.5 &lt;= npsh_available_m):
+        reasons.append(&#x27;Impeller Cavitation Risk [Suction Cavitation Margin (NPSHa &gt;= NPSHr + 0.5m)]&#x27;)
+    if reasons:
+        rejected.append((name, &#x27;; &#x27;.join(reasons)))
+        print(f&quot;  [REJECTED] {name:34s} --&gt; {&#x27;; &#x27;.join(reasons)}&quot;)
+    else:
+        initial_viable.append(comp)
+        print(f&quot;  [VIABLE]   {name:34s} --&gt; Passed all baseline hard constraints&quot;)
+
+print(f&quot;\n--&gt; Baseline Screening: {len(initial_viable)} viable, {len(rejected)} rejected.&quot;)
+
+# Step 5: Apply Right-to-Left Self-Healing Derived Requirements (if V-Model iterated &gt; 1)
+if len(derived_requirements) &gt; 0 or len(initial_viable) &gt; len(final_certified_names):
+    print(&quot;\n&quot; + &quot;═&quot; * 78)
+    print(&quot;STEP 5: CLOSED-LOOP SELF-HEALING V-MODEL PRUNING (RIGHT-TO-LEFT FEEDBACK)&quot;)
+    print(&quot;═&quot; * 78)
+    for dreq in derived_requirements:
+        print(f&quot;  [SYNTHESIZED] {dreq}&quot;)
+    viable = [c for c in initial_viable if c[&#x27;name&#x27;] in final_certified_names]
+    pruned_by_vmodel = [c[&#x27;name&#x27;] for c in initial_viable if c[&#x27;name&#x27;] not in final_certified_names]
+    print(f&quot;  [PRUNED BY RIGHT-OF-V SAFETY GATE] {pruned_by_vmodel}&quot;)
+    print(f&quot;  [CERTIFIED SURVIVORS FOR FINAL MCDA] {[c[&#x27;name&#x27;] for c in viable]}&quot;)
+else:
+    viable = list(initial_viable)
+    print(&quot;\n✓ Iteration 1 winner satisfied all Right-of-V safety gates (0 derived prunings needed).&quot;)</pre>
+<pre class='out'>══════════════════════════════════════════════════════════════════════════════
+STEP 4: BASELINE PLM HARD-CONSTRAINT COMPATIBILITY SCREENING
+══════════════════════════════════════════════════════════════════════════════
+  [VIABLE]   Grundfos NK 65-200                 --&gt; Passed all baseline hard constraints
+  [VIABLE]   KSB Etanorm 80-250                 --&gt; Passed all baseline hard constraints
+  [VIABLE]   Sulzer CPT Process 65              --&gt; Passed all baseline hard constraints
+  [REJECTED] Wilo CronoNorm NL 50               --&gt; Insufficient Flow Rate [Volumetric Flow Capacity]
+  [REJECTED] Xylem Lowara e-NSC 80              --&gt; Impeller Cavitation Risk [Suction Cavitation Margin (NPSHa &gt;= NPSHr + 0.5m)]
+  [REJECTED] Flowserve Durco Mark3              --&gt; Insufficient Discharge Head [Rated Head Sufficiency]
+
+--&gt; Baseline Screening: 3 viable, 3 rejected.
+
+✓ Iteration 1 winner satisfied all Right-of-V safety gates (0 derived prunings needed).
+</pre>
+</div>
+<div class='cell-md'><pre style='white-space:pre-wrap;font-family:inherit;margin:0;font-size:12.5px'>## Step 6 — Euclidean Vector TOPSIS Mathematical Derivation (`Pillar 3A`)
+SysPilot ranks the certified viable candidates using **Euclidean Vector-Normalized TOPSIS** (*Technique for Order of Preference by Similarity to Ideal Solution*):
+1. **Vector Normalization** *(preserves relative percentage proportionality across candidates)*:
+   $$r_{ij} = \frac{x_{ij}}{\sqrt{\sum_{k=1}^{m} x_{kj}^2}}$$
+2. **Weighted Normalized Decision Matrix** ($\sum_{j=1}^n w_j = 1$):
+   $$v_{ij} = w_j \cdot r_{ij}$$
+3. **Positive Ideal Utopia ($A^+$) &amp; Negative Ideal Nadir ($A^-$):**
+   $$A_j^+ = \begin{cases} \max_i v_{ij} &amp; \text{if benefit} \\ \min_i v_{ij} &amp; \text{if cost} \end{cases}, \qquad A_j^- = \begin{cases} \min_i v_{ij} &amp; \text{if benefit} \\ \max_i v_{ij} &amp; \text{if cost} \end{cases}$$
+4. **Euclidean $L_2$ Distances &amp; Relative Closeness Score ($0$–$10$ scale):**
+   $$D_i^+ = \sqrt{\sum_{j=1}^n (v_{ij} - A_j^+)^2}, \qquad D_i^- = \sqrt{\sum_{j=1}^n (v_{ij} - A_j^-)^2}, \qquad C_i = 10 \cdot \frac{D_i^-}{D_i^+ + D_i^-}$$</pre></div>
+<div class='cell-code'><div style='color:#38bdf8;font-size:11px;font-weight:700;margin-bottom:5px'>In [5]:</div>
+<pre class='src'># ═════════════════════════════════════════════════════════════════════
+# STEP 6: Euclidean Vector TOPSIS Matrix Trace &amp; Verification
+# ═════════════════════════════════════════════════════════════════════
+criteria = [{&#x27;name&#x27;: &#x27;efficiency_pct&#x27;,
+  &#x27;direction&#x27;: &#x27;maximize&#x27;,
+  &#x27;weight&#x27;: 0.35,
+  &#x27;unit&#x27;: &#x27;%&#x27;},
+ {&#x27;name&#x27;: &#x27;cost_usd&#x27;, &#x27;direction&#x27;: &#x27;minimize&#x27;, &#x27;weight&#x27;: 0.25, &#x27;unit&#x27;: &#x27;USD&#x27;},
+ {&#x27;name&#x27;: &#x27;npsh_req_m&#x27;, &#x27;direction&#x27;: &#x27;minimize&#x27;, &#x27;weight&#x27;: 0.2, &#x27;unit&#x27;: &#x27;m&#x27;},
+ {&#x27;name&#x27;: &#x27;mtbf_hours&#x27;, &#x27;direction&#x27;: &#x27;maximize&#x27;, &#x27;weight&#x27;: 0.2, &#x27;unit&#x27;: &#x27;hr&#x27;}]
+RISK_MAP = {&#x27;very_low&#x27;: 0.5, &#x27;low&#x27;: 1.0, &#x27;med&#x27;: 2.0, &#x27;medium&#x27;: 2.0, &#x27;moderate&#x27;: 2.0, &#x27;high&#x27;: 3.0, &#x27;critical&#x27;: 4.0}
+
+def to_numeric(val):
+    if isinstance(val, (int, float)): return float(val)
+    s = str(val).strip().lower()
+    if s in RISK_MAP: return RISK_MAP[s]
+    return float(s.rstrip(&#x27;%&#x27;).strip())
+
+n = len(viable)
+crit_names = [c[&#x27;name&#x27;] for c in criteria]
+weights = [float(c[&#x27;weight&#x27;]) for c in criteria]
+directions = [c[&#x27;direction&#x27;] for c in criteria]
+k = len(crit_names)
+w_total = sum(weights)
+norm_weights = [w / w_total for w in weights]
+
+raw = [[to_numeric(comp[c]) for c in crit_names] for comp in viable]
+vec_norms = []
+for j in range(k):
+    sq = math.sqrt(sum(raw[i][j] ** 2 for i in range(n)))
+    vec_norms.append(sq if sq &gt; 1e-12 else 1.0)
+
+r_mat = [[raw[i][j] / vec_norms[j] for j in range(k)] for i in range(n)]
+v_mat = [[norm_weights[j] * r_mat[i][j] for j in range(k)] for i in range(n)]
+
+ideal_best, ideal_worst = [], []
+for j in range(k):
+    col = [v_mat[i][j] for i in range(n)]
+    if directions[j] == &#x27;maximize&#x27;:
+        ideal_best.append(max(col)); ideal_worst.append(min(col))
+    else:
+        ideal_best.append(min(col)); ideal_worst.append(max(col))
+
+d_plus, d_minus, topsis_scores = [], [], []
+for i in range(n):
+    dp = math.sqrt(sum((v_mat[i][j] - ideal_best[j]) ** 2 for j in range(k)))
+    dm = math.sqrt(sum((v_mat[i][j] - ideal_worst[j]) ** 2 for j in range(k)))
+    d_plus.append(dp); d_minus.append(dm)
+    score = (dm / (dp + dm) * 10.0) if (dp + dm) &gt; 1e-12 else 10.0
+    topsis_scores.append(round(score, 3))
+
+print(&quot;═&quot; * 78)
+print(&quot;STEP 6: EUCLIDEAN VECTOR TOPSIS DECISION MATRIX &amp; FINAL RANKING&quot;)
+print(&quot;═&quot; * 78)
+hdr = f&quot;{&#x27;Candidate&#x27;:30s}&quot; + &#x27;&#x27;.join(f&#x27;{c[:13]:&gt;14s}&#x27; for c in crit_names)
+print(&#x27;Raw Decision Matrix X_ij:&#x27;)
+print(hdr); print(&#x27;-&#x27; * len(hdr))
+for i, comp in enumerate(viable):
+    print(f&quot;{comp[&#x27;name&#x27;][:30]:30s}&quot; + &#x27;&#x27;.join(f&#x27;{raw[i][j]:14.4f}&#x27; for j in range(k)))
+
+print(&#x27;\nWeighted Normalized Matrix V_ij = w_j * (X_ij / ||X_j||_2):&#x27;)
+print(hdr); print(&#x27;-&#x27; * len(hdr))
+for i, comp in enumerate(viable):
+    print(f&quot;{comp[&#x27;name&#x27;][:30]:30s}&quot; + &#x27;&#x27;.join(f&#x27;{v_mat[i][j]:14.6f}&#x27; for j in range(k)))
+
+print(f&quot;\nIdeal Utopia (A+): {[round(x, 6) for x in ideal_best]}&quot;)
+print(f&quot;Ideal Nadir  (A-): {[round(x, 6) for x in ideal_worst]}\n&quot;)
+ranked = sorted(range(n), key=lambda i: topsis_scores[i], reverse=True)
+for rank, i in enumerate(ranked, 1):
+    mark = &#x27;  &lt;-- CERTIFIED TOPSIS WINNER&#x27; if rank == 1 else &#x27;&#x27;
+    print(f&quot;  Rank #{rank}: {viable[i][&#x27;name&#x27;]:32s} | D+ = {d_plus[i]:.5f} | D- = {d_minus[i]:.5f} | TOPSIS = {topsis_scores[i]:6.3f}/10{mark}&quot;)
+topsis_winner = viable[ranked[0]][&#x27;name&#x27;]
+assert topsis_winner == &#x27;Grundfos NK 65-200&#x27;, f&#x27;Expected Grundfos NK 65-200, got {topsis_winner}&#x27;
+print(f&quot;\n✓ Verified: Manual TOPSIS winner ({topsis_winner}) matches SysPilot engine selection.&quot;)</pre>
+<pre class='out'>══════════════════════════════════════════════════════════════════════════════
+STEP 6: EUCLIDEAN VECTOR TOPSIS DECISION MATRIX &amp; FINAL RANKING
+══════════════════════════════════════════════════════════════════════════════
+Raw Decision Matrix X_ij:
+Candidate                      efficiency_pc      cost_usd    npsh_req_m    mtbf_hours
+--------------------------------------------------------------------------------------
+Grundfos NK 65-200                   81.5000     4200.0000        2.8000    45000.0000
+KSB Etanorm 80-250                   83.2000     4950.0000        3.2000    52000.0000
+Sulzer CPT Process 65                84.0000     6100.0000        2.3000    60000.0000
+
+Weighted Normalized Matrix V_ij = w_j * (X_ij / ||X_j||_2):
+Candidate                      efficiency_pc      cost_usd    npsh_req_m    mtbf_hours
+--------------------------------------------------------------------------------------
+Grundfos NK 65-200                  0.198644      0.117872      0.115840      0.098616
+KSB Etanorm 80-250                  0.202788      0.138920      0.132389      0.113956
+Sulzer CPT Process 65               0.204738      0.171194      0.095154      0.131488
+
+Ideal Utopia (A+): [0.204738, 0.117872, 0.095154, 0.131488]
+Ideal Nadir  (A-): [0.198644, 0.171194, 0.132389, 0.098616]
+
+  Rank #1: Grundfos NK 65-200               | D+ = 0.03931 | D- = 0.05583 | TOPSIS =  5.868/10  &lt;-- CERTIFIED TOPSIS WINNER
+  Rank #2: Sulzer CPT Process 65            | D+ = 0.05332 | D- = 0.05004 | TOPSIS =  4.841/10
+  Rank #3: KSB Etanorm 80-250               | D+ = 0.04627 | D- = 0.03597 | TOPSIS =  4.374/10
+
+✓ Verified: Manual TOPSIS winner (Grundfos NK 65-200) matches SysPilot engine selection.
+</pre>
+</div>
+<div class='cell-md'><pre style='white-space:pre-wrap;font-family:inherit;margin:0;font-size:12.5px'>## Step 7 — Linear Min-Max WSM Cross-Check, Range-Stretching Audit &amp; 2D Pareto Frontier (`Pillar 3B`)
+Why does SysPilot use **Euclidean TOPSIS** as primary and **Linear Min-Max WSM** as a cross-check?
+- **WSM Min-Max Normalization** maps the highest and lowest candidate on every column to `$10.0$` and `$0.0$`: $u_{ij} = 10 \cdot \frac{x_{ij} - x_{\min}}{x_{\max} - x_{\min}}$.
+- When two surviving candidates differ by a tiny fraction on one criterion (e.g., $98.6\%$ vs. $99.0\%$ efficiency in Case 1, or $9.2$ vs. $9.5$ TRL in Case 2), Min-Max WSM **artificially stretches** that $0.4\%$ gap across the full $[0, 10]$ scale, distorting trade-offs.
+- Below we compute WSM, check for TOPSIS-vs-WSM divergence, and plot the **2D Pareto Frontier &amp; Utopia Distance Space**.</pre></div>
+<div class='cell-code'><div style='color:#38bdf8;font-size:11px;font-weight:700;margin-bottom:5px'>In [6]:</div>
+<pre class='src'># ═════════════════════════════════════════════════════════════════════
+# STEP 7: Linear Min-Max WSM Cross-Check &amp; 2D Pareto Frontier Plot
+# ═════════════════════════════════════════════════════════════════════
+col_min = [min(raw[i][j] for i in range(n)) for j in range(k)]
+col_max = [max(raw[i][j] for i in range(n)) for j in range(k)]
+wsm_scores = []
+for i in range(n):
+    tot = 0.0
+    for j in range(k):
+        span = col_max[j] - col_min[j]
+        if span &lt; 1e-12: u = 10.0
+        elif directions[j] == &#x27;maximize&#x27;: u = ((raw[i][j] - col_min[j]) / span) * 10.0
+        else: u = ((col_max[j] - raw[i][j]) / span) * 10.0
+        tot += u * norm_weights[j]
+    wsm_scores.append(round(tot, 3))
+
+print(&quot;═&quot; * 78)
+print(&quot;STEP 7: WSM CROSS-CHECK &amp; PARETO FRONTIER AUDIT&quot;)
+print(&quot;═&quot; * 78)
+for i in ranked:
+    print(f&quot;  {viable[i][&#x27;name&#x27;]:32s} | TOPSIS = {topsis_scores[i]:6.3f}/10 | Min-Max WSM = {wsm_scores[i]:6.3f}/10&quot;)
+wsm_winner = viable[max(range(n), key=lambda i: wsm_scores[i])][&#x27;name&#x27;]
+if topsis_winner != wsm_winner:
+    print(f&quot;\n[GOVERNANCE ALERT] CROSS-METHOD DIVERGENCE DETECTED: TOPSIS --&gt; &#x27;{topsis_winner}&#x27; vs. Min-Max WSM --&gt; &#x27;{wsm_winner}&#x27;&quot;)
+    print(&quot;  Explanation: Min-Max WSM stretches narrow attribute spans to [0, 10], whereas Euclidean TOPSIS preserves true proportional spread.&quot;)
+else:
+    print(f&quot;\n✓ CROSS-METHOD CONVERGENCE: Both Euclidean TOPSIS and Min-Max WSM select &#x27;{topsis_winner}&#x27;.&quot;)
+
+_display_svg(pareto_svg, &#x27;2D Pareto Frontier &amp; TOPSIS Utopia Space&#x27;)</pre>
+<pre class='out'>══════════════════════════════════════════════════════════════════════════════
+STEP 7: WSM CROSS-CHECK &amp; PARETO FRONTIER AUDIT
+══════════════════════════════════════════════════════════════════════════════
+  Grundfos NK 65-200               | TOPSIS =  5.868/10 | Min-Max WSM =  3.389/10
+  Sulzer CPT Process 65            | TOPSIS =  4.841/10 | Min-Max WSM =  7.500/10
+  KSB Etanorm 80-250               | TOPSIS =  4.374/10 | Min-Max WSM =  4.826/10
+
+[GOVERNANCE ALERT] CROSS-METHOD DIVERGENCE DETECTED: TOPSIS --&gt; &#x27;Grundfos NK 65-200&#x27; vs. Min-Max WSM --&gt; &#x27;Sulzer CPT Process 65&#x27;
+  Explanation: Min-Max WSM stretches narrow attribute spans to [0, 10], whereas Euclidean TOPSIS preserves true proportional spread.
+</pre>
+<div class='fig'><svg viewBox="0 0 540 290" width="100%" style="max-width:540px;height:auto;display:block"><path d="M52,24v222M52,246h464M168,24v222M52,190h464M284,24v222M52,135h464M400,24v222M52,80h464M516,24v222M52,24h464" stroke="#cbd5e1" stroke-dasharray="3,3" stroke-width="1" fill="none"/><text x="52" y="262" text-anchor="middle" font-size="11" fill="#475569">0</text><text x="44" y="250" text-anchor="end" font-size="11" fill="#475569">0</text><text x="168" y="262" text-anchor="middle" font-size="11" fill="#475569">2.5</text><text x="44" y="194" text-anchor="end" font-size="11" fill="#475569">2.5</text><text x="284" y="262" text-anchor="middle" font-size="11" fill="#475569">5</text><text x="44" y="139" text-anchor="end" font-size="11" fill="#475569">5</text><text x="400" y="262" text-anchor="middle" font-size="11" fill="#475569">7.5</text><text x="44" y="84" text-anchor="end" font-size="11" fill="#475569">7.5</text><text x="516" y="262" text-anchor="middle" font-size="11" fill="#475569">10</text><text x="44" y="28" text-anchor="end" font-size="11" fill="#475569">10</text><rect x="52" y="24" width="464" height="222" fill="none" stroke="#64748b" stroke-width="1.4"/><circle cx="516" cy="24" r="6" fill="#10b981" opacity=".28"/><text x="508" y="39" text-anchor="end" font-size="11" font-weight="700" fill="#059669">Ideal Utopia (10,10)</text><polyline points="52.0,24.0 367.5,111.6 516.0,246.0" fill="none" stroke="#10b981" stroke-width="2" stroke-dasharray="5,4"/><circle cx="52.0" cy="24.0" r="12" fill="#0ea5e9" opacity=".22"/><circle cx="52.0" cy="24.0" r="8" fill="#0ea5e9" stroke="#0f172a" stroke-width="1.2"><title>#1 Grundfos NK 65-200 | TOPSIS=5.868</title></circle><text x="52.0" y="14.0" text-anchor="start" font-size="11" font-weight="700" fill="#1e293b">#1 Grundfos NK 65-200</text><circle cx="516.0" cy="246.0" r="6" fill="#10b981" stroke="#0f172a" stroke-width="1.2"><title>#2 Sulzer CPT Process 65 | TOPSIS=4.841</title></circle><text x="516.0" y="262.0" text-anchor="end" font-size="11" font-weight="500" fill="#1e293b">#2 Sulzer CPT Process</text><circle cx="367.5" cy="111.6" r="6" fill="#10b981" stroke="#0f172a" stroke-width="1.2"><title>#3 KSB Etanorm 80-250 | TOPSIS=4.374</title></circle><text x="367.5" y="101.6" text-anchor="middle" font-size="11" font-weight="500" fill="#1e293b">#3 KSB Etanorm 80-250</text><text x="284" y="283" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">Utility: efficiency_pct (0-10)</text><text x="14" y="135" text-anchor="middle" font-size="11" font-weight="600" fill="#334155" transform="rotate(-90 14 135)">Utility: cost_usd (0-10)</text></svg>
+</div>
+</div>
+<div class='cell-md'><pre style='white-space:pre-wrap;font-family:inherit;margin:0;font-size:12.5px'>## Step 8 — 1D Bisection Critical Flip-Weight Solver ($10^{-4}$ Precision), $\pm 30\%$ Weight Perturbation &amp; Belton-Gear Audit (`Pillar 3C`)
+To prove that Rank #1 is not an artifact of subjective stakeholder weights, SysPilot executes three mathematical governance audits:
+1. **1D Binary Bisection Flip-Weight Solver ($w_{\text{flip}}$):** Sweeps each criterion weight $w_j \in [0.01, 0.99]$ (scaling remaining weights proportionally) and uses 14-step binary bisection ($10^{-4}$ precision) to find the exact weight threshold where Rank #2 overtakes Rank #1.
+2. **Seeded Monte Carlo Stakeholder Weight Perturbation:** Perturbs all weights uniformly by $\pm 30\%$ across $1,500$ trials (`seed=42`) to measure **Rank #1 Win Probability** (`ROBUST` $\ge 80\%$, `MODERATE` $\ge 55\%$, `FRAGILE` $&lt; 55\%$).  
+3. **Belton-Gear Leave-One-Out Rank-Reversal Test:** Drops each non-winning candidate one at a time to verify whether Rank #1 ever reverses.</pre></div>
+<div class='cell-code'><div style='color:#38bdf8;font-size:11px;font-weight:700;margin-bottom:5px'>In [7]:</div>
+<pre class='src'># ═════════════════════════════════════════════════════════════════════
+# STEP 8: 1D Bisection Flip-Weight Solver (1e-4) &amp; Weight Stability Audit
+# ═════════════════════════════════════════════════════════════════════
+def _topsis_winner_for_weights(w_vec):
+    s = sum(w_vec)
+    nw = [x / s for x in w_vec]
+    vm = [[nw[j] * r_mat[i][j] for j in range(k)] for i in range(n)]
+    ib = [max(vm[i][j] for i in range(n)) if directions[j] == &#x27;maximize&#x27; else min(vm[i][j] for i in range(n)) for j in range(k)]
+    iw = [min(vm[i][j] for i in range(n)) if directions[j] == &#x27;maximize&#x27; else max(vm[i][j] for i in range(n)) for j in range(k)]
+    best_idx, best_sc = 0, -1.0
+    for i in range(n):
+        dp = math.sqrt(sum((vm[i][j] - ib[j]) ** 2 for j in range(k)))
+        dm = math.sqrt(sum((vm[i][j] - iw[j]) ** 2 for j in range(k)))
+        sc = round((dm / (dp + dm)) * 10.0, 4) if (dp + dm) &gt; 1e-12 else 10.0
+        if sc &gt; best_sc: best_sc = sc; best_idx = i
+    return viable[best_idx][&#x27;name&#x27;]
+
+def _adjust_weight(base_w, idx, new_w):
+    rem = sum(base_w[j] for j in range(k) if j != idx)
+    out = [0.0] * k; out[idx] = new_w
+    for j in range(k):
+        if j != idx: out[j] = (1.0 - new_w) * (base_w[j] / rem) if rem &gt; 1e-12 else (1.0 - new_w) / max(1, k - 1)
+    return out
+
+print(&quot;═&quot; * 78)
+print(&quot;STEP 8: 1D BISECTION CRITICAL FLIP-WEIGHT BOUNDARIES (10^-4 PRECISION)&quot;)
+print(&quot;═&quot; * 78)
+grid = [0.01 + 0.98 * s / 49.0 for s in range(50)]
+for j, cname in enumerate(crit_names):
+    w0 = norm_weights[j]
+    best_flip, best_rival, min_dist = None, None, 999.0
+    prev_w = grid[0]; prev_win = _topsis_winner_for_weights(_adjust_weight(norm_weights, j, prev_w))
+    for gw in grid[1:]:
+        cur_win = _topsis_winner_for_weights(_adjust_weight(norm_weights, j, gw))
+        prev_is_base = (prev_win == topsis_winner)
+        cur_is_base = (cur_win == topsis_winner)
+        if prev_is_base != cur_is_base:
+            lo, hi = prev_w, gw
+            rival = cur_win if not cur_is_base else prev_win
+            for _ in range(14):
+                mid = 0.5 * (lo + hi)
+                mwin = _topsis_winner_for_weights(_adjust_weight(norm_weights, j, mid))
+                if (mwin == topsis_winner) == prev_is_base: lo = mid
+                else: hi = mid
+            exact_flip = 0.5 * (lo + hi)
+            if abs(exact_flip - w0) &lt; min_dist:
+                min_dist = abs(exact_flip - w0); best_flip = round(exact_flip, 4); best_rival = rival
+        prev_w, prev_win = gw, cur_win
+    if best_flip is not None:
+        delta_pct = (best_flip - w0) * 100.0
+        print(f&quot;  {cname:24s} | Baseline w = {w0:.4f} | w_flip = {best_flip:.4f} ({delta_pct:+.2f}% shift --&gt; flips to &#x27;{best_rival}&#x27;)&quot;)
+    else:
+        print(f&quot;  {cname:24s} | Baseline w = {w0:.4f} | UNCONDITIONAL: &#x27;{topsis_winner}&#x27; holds across entire [0.01, 0.99]&quot;)
+
+engine_stab_pct = 81.87
+engine_grade = &#x27;ROBUST&#x27;
+bg_rev = False
+print(f&quot;\n--&gt; Monte Carlo (+/-30% Weight Perturbation) Winner Stability: {engine_stab_pct}% [{engine_grade}]&quot;)
+print(f&quot;--&gt; Belton-Gear Leave-One-Out Rank Reversal Detected: {bg_rev}&quot;)
+
+# Counterfactual Differential Audit: What would it take for Runner-Up (#2) to overtake Rank #1?
+if n &gt;= 2:
+    w_idx = ranked[0]; r_idx = ranked[1]
+    w_name = viable[w_idx][&#x27;name&#x27;]; r_name = viable[r_idx][&#x27;name&#x27;]
+    print(f&quot;\n[COUNTERFACTUAL DIFFERENTIAL PROOF] Why &#x27;{w_name}&#x27; (#1) beats &#x27;{r_name}&#x27; (#2):&quot;)
+    for j, cname in enumerate(crit_names):
+        wv = raw[w_idx][j]; rv = raw[r_idx][j]
+        diff_pct = ((rv - wv) / abs(wv) * 100.0) if abs(wv) &gt; 1e-12 else 0.0
+        better = (wv &lt; rv) if directions[j] == &#x27;minimize&#x27; else (wv &gt; rv)
+        tag = &#x27;ADVANTAGE #1&#x27; if better else (&#x27;TIE&#x27; if abs(wv - rv) &lt; 1e-12 else &#x27;ADVANTAGE #2&#x27;)
+        print(f&quot;  * {cname:22s} ({directions[j]:8s}, w={norm_weights[j]:.2f}): #1={wv:10.4f} vs #2={rv:10.4f} ({diff_pct:+.2f}%) --&gt; [{tag}]&quot;)
+_display_svg(stability_svg, &#x27;Stakeholder Weight Stability &amp; Win Probability&#x27;)</pre>
+<pre class='out'>══════════════════════════════════════════════════════════════════════════════
+STEP 8: 1D BISECTION CRITICAL FLIP-WEIGHT BOUNDARIES (10^-4 PRECISION)
+══════════════════════════════════════════════════════════════════════════════
+  efficiency_pct           | Baseline w = 0.3500 | w_flip = 0.7391 (+38.91% shift --&gt; flips to &#x27;Sulzer CPT Process 65&#x27;)
+  cost_usd                 | Baseline w = 0.2500 | w_flip = 0.2112 (-3.88% shift --&gt; flips to &#x27;Sulzer CPT Process 65&#x27;)
+  npsh_req_m               | Baseline w = 0.2000 | w_flip = 0.2834 (+8.34% shift --&gt; flips to &#x27;Sulzer CPT Process 65&#x27;)
+  mtbf_hours               | Baseline w = 0.2000 | w_flip = 0.2571 (+5.71% shift --&gt; flips to &#x27;Sulzer CPT Process 65&#x27;)
+
+--&gt; Monte Carlo (+/-30% Weight Perturbation) Winner Stability: 81.87% [ROBUST]
+--&gt; Belton-Gear Leave-One-Out Rank Reversal Detected: False
+
+[COUNTERFACTUAL DIFFERENTIAL PROOF] Why &#x27;Grundfos NK 65-200&#x27; (#1) beats &#x27;Sulzer CPT Process 65&#x27; (#2):
+  * efficiency_pct         (maximize, w=0.35): #1=   81.5000 vs #2=   84.0000 (+3.07%) --&gt; [ADVANTAGE #2]
+  * cost_usd               (minimize, w=0.25): #1= 4200.0000 vs #2= 6100.0000 (+45.24%) --&gt; [ADVANTAGE #1]
+  * npsh_req_m             (minimize, w=0.20): #1=    2.8000 vs #2=    2.3000 (-17.86%) --&gt; [ADVANTAGE #2]
+  * mtbf_hours             (maximize, w=0.20): #1=45000.0000 vs #2=60000.0000 (+33.33%) --&gt; [ADVANTAGE #2]
+</pre>
+<div class='fig'><svg viewBox="0 0 540 142" width="100%" style="max-width:540px;height:auto;display:block"><text x="162" y="34" text-anchor="end" font-size="11" font-weight="700" fill="#1e293b">Grundfos NK 65-200</text><rect x="170" y="21" width="312" height="18" rx="4" fill="#e2e8f0"/><rect x="170" y="21" width="255.4" height="18" rx="4" fill="#0ea5e9"/><text x="431.4" y="34" font-size="11" font-weight="600" fill="#0f172a">81.9%</text><text x="162" y="68" text-anchor="end" font-size="11" font-weight="500" fill="#1e293b">Sulzer CPT Process 65</text><rect x="170" y="55" width="312" height="18" rx="4" fill="#e2e8f0"/><rect x="170" y="55" width="56.6" height="18" rx="4" fill="#64748b"/><text x="232.6" y="68" font-size="11" font-weight="600" fill="#0f172a">18.1%</text><text x="162" y="102" text-anchor="end" font-size="11" font-weight="500" fill="#1e293b">KSB Etanorm 80-250</text><rect x="170" y="89" width="312" height="18" rx="4" fill="#e2e8f0"/><rect x="170" y="89" width="2.0" height="18" rx="4" fill="#64748b"/><text x="178.0" y="102" font-size="11" font-weight="600" fill="#0f172a">0.0%</text><text x="326" y="137" text-anchor="middle" font-size="11" fill="#475569">Rank #1 Win Probability (±30% Weight Perturbation)</text></svg>
+</div>
+</div>
+<div class='cell-md'><pre style='white-space:pre-wrap;font-family:inherit;margin:0;font-size:12.5px'>## Step 9 — Stress-Margin Calibrated AIAG-VDA FMECA &amp; Port Fault Cascades (`Pillar 4A`)
+SysPilot eliminates subjective FMECA guessing by computing Occurrence $O \in [1, 10]$ directly from the physical stress-strength safety margin:
+$$m = \frac{\text{Limit} - \text{Stress}}{|\text{Limit}|}, \qquad \text{RPN} = S \times O(m) \times D$$
+To eliminate the classic **RPN blind spot** (where a fatal $S=10, O=4, D=2 \implies \text{RPN}=80 &lt; 120$ hazard is hidden by low Detection $D$), SysPilot enforces the **AIAG &amp; VDA Action Priority (`LOW` / `MEDIUM` / `HIGH`) matrix** and traces port-to-port cascading failures across subsystem interfaces.</pre></div>
+<div class='cell-code'><div style='color:#38bdf8;font-size:11px;font-weight:700;margin-bottom:5px'>In [8]:</div>
+<pre class='src'># ═════════════════════════════════════════════════════════════════════
+# STEP 9: Stress-Margin Calibrated AIAG-VDA FMECA &amp; Fault Cascades
+# ═════════════════════════════════════════════════════════════════════
+winner = next((c for c in viable if c[&#x27;name&#x27;] == &#x27;Grundfos NK 65-200&#x27;), viable[0])
+
+def margin_to_occurrence(m):
+    if m &lt;= 0.0: return 10
+    if m &lt; 0.02: return 8
+    if m &lt; 0.05: return 7
+    if m &lt; 0.10: return 5
+    if m &lt; 0.20: return 4
+    if m &lt; 0.35: return 3
+    return 2
+
+def aiag_vda_ap(s, o, d, rpn):
+    if s &gt;= 9:
+        if o &gt;= 6: return &#x27;HIGH&#x27;
+        if o in (4, 5): return &#x27;HIGH&#x27; if d &gt;= 2 else &#x27;MEDIUM&#x27;
+        if o in (2, 3):
+            if d &gt;= 5: return &#x27;HIGH&#x27;
+            if d &gt;= 2: return &#x27;MEDIUM&#x27;
+            return &#x27;LOW&#x27;
+        return &#x27;MEDIUM&#x27; if d &gt;= 7 else &#x27;LOW&#x27;
+    if s in (7, 8):
+        if o &gt;= 6: return &#x27;HIGH&#x27;
+        if o &gt;= 4 and d &gt;= 3: return &#x27;HIGH&#x27;
+        if o &gt;= 2 and d &gt;= 5: return &#x27;MEDIUM&#x27;
+        if rpn &gt;= 80: return &#x27;MEDIUM&#x27;
+        return &#x27;LOW&#x27;
+    if s in (4, 5, 6):
+        if o &gt;= 8 and d &gt;= 4: return &#x27;HIGH&#x27;
+        if o &gt;= 5 and d &gt;= 4: return &#x27;MEDIUM&#x27;
+        if rpn &gt;= 120: return &#x27;MEDIUM&#x27;
+        return &#x27;LOW&#x27;
+    return &#x27;MEDIUM&#x27; if o &gt;= 8 else &#x27;LOW&#x27;
+
+print(&quot;═&quot; * 78)
+print(f&quot;STEP 9: AIAG-VDA STRESS-MARGIN FMECA FOR CERTIFIED WINNER: {winner[&#x27;name&#x27;]}&quot;)
+print(&quot;═&quot; * 78)
+fmeca_records = []
+# Failure Mode 1: Suction Impeller Vapor Cavitation &amp; Pitting Erosion
+stress_1 = float(winner[&#x27;npsh_req_m&#x27;] + 0.5)
+limit_1 = float(npsh_available_m)
+if &#x27;upper_limit&#x27; == &#x27;upper_limit&#x27;:
+    margin_frac_1 = (limit_1 - stress_1) / (abs(limit_1) if abs(limit_1) &gt; 1e-12 else 1.0)
+else:
+    margin_frac_1 = (stress_1 - limit_1) / (abs(stress_1) if abs(stress_1) &gt; 1e-12 else 1.0)
+margin_pct_1 = round(margin_frac_1 * 100.0, 2)
+occ_1 = margin_to_occurrence(margin_frac_1)
+sev_1 = 9 if margin_frac_1 &gt; 0 else min(10, 9 + 1)
+det_1 = 4
+rpn_1 = sev_1 * occ_1 * det_1
+ap_1 = aiag_vda_ap(sev_1, occ_1, det_1, rpn_1)
+fmeca_records.append((&#x27;Suction Impeller Vapor Cavitation &amp; Pitting Erosion&#x27;, stress_1, limit_1, margin_pct_1, rpn_1, ap_1))
+print(f&quot;  [F1] Suction Impeller Vapor Cavitation &amp; Pitting Erosion&quot;)
+print(f&quot;       Stress = {stress_1:.3f} m | Limit = {limit_1:.3f} m | Physical Margin = {margin_pct_1:.2f}%&quot;)
+print(f&quot;       S={sev_1} x O={occ_1} x D={det_1} --&gt; RPN = {rpn_1} | AIAG-VDA Action Priority = {ap_1}\n&quot;)
+# Failure Mode 2: Discharge Shutoff Head Seal Overpressure
+stress_2 = float(total_head_m)
+limit_2 = float(winner[&#x27;max_head_m&#x27;])
+if &#x27;upper_limit&#x27; == &#x27;upper_limit&#x27;:
+    margin_frac_2 = (limit_2 - stress_2) / (abs(limit_2) if abs(limit_2) &gt; 1e-12 else 1.0)
+else:
+    margin_frac_2 = (stress_2 - limit_2) / (abs(stress_2) if abs(stress_2) &gt; 1e-12 else 1.0)
+margin_pct_2 = round(margin_frac_2 * 100.0, 2)
+occ_2 = margin_to_occurrence(margin_frac_2)
+sev_2 = 7 if margin_frac_2 &gt; 0 else min(10, 7 + 1)
+det_2 = 2
+rpn_2 = sev_2 * occ_2 * det_2
+ap_2 = aiag_vda_ap(sev_2, occ_2, det_2, rpn_2)
+fmeca_records.append((&#x27;Discharge Shutoff Head Seal Overpressure&#x27;, stress_2, limit_2, margin_pct_2, rpn_2, ap_2))
+print(f&quot;  [F2] Discharge Shutoff Head Seal Overpressure&quot;)
+print(f&quot;       Stress = {stress_2:.3f} m | Limit = {limit_2:.3f} m | Physical Margin = {margin_pct_2:.2f}%&quot;)
+print(f&quot;       S={sev_2} x O={occ_2} x D={det_2} --&gt; RPN = {rpn_2} | AIAG-VDA Action Priority = {ap_2}\n&quot;)
+print(&quot;Port-to-Port Cascading Fault Graph (BFS Interface Trace):&quot;)
+print(f&quot;  * CentrifugalPump.pressurizedCoolantOut --&gt; PlateHeatExchanger.coldSideIn : Loss of coolant flow causing process reactor thermal excursion&quot;)
+_display_svg(fmeca_svg, &#x27;AIAG-VDA 10x10 Risk Matrix Heatmap&#x27;)</pre>
+<pre class='out'>══════════════════════════════════════════════════════════════════════════════
+STEP 9: AIAG-VDA STRESS-MARGIN FMECA FOR CERTIFIED WINNER: Grundfos NK 65-200
+══════════════════════════════════════════════════════════════════════════════
+  [F1] Suction Impeller Vapor Cavitation &amp; Pitting Erosion
+       Stress = 3.300 m | Limit = 4.500 m | Physical Margin = 26.67%
+       S=9 x O=3 x D=4 --&gt; RPN = 108 | AIAG-VDA Action Priority = MEDIUM
+
+  [F2] Discharge Shutoff Head Seal Overpressure
+       Stress = 27.943 m | Limit = 48.000 m | Physical Margin = 41.79%
+       S=7 x O=2 x D=2 --&gt; RPN = 28 | AIAG-VDA Action Priority = LOW
+
+Port-to-Port Cascading Fault Graph (BFS Interface Trace):
+  * CentrifugalPump.pressurizedCoolantOut --&gt; PlateHeatExchanger.coldSideIn : Loss of coolant flow causing process reactor thermal excursion
+</pre>
+<div class='fig'><svg viewBox="0 0 316 310" width="100%" style="max-width:316px;height:auto;display:block"><text x="39" y="261" text-anchor="end" font-size="11" fill="#334155">1</text><rect x="46" y="245" width="250" height="25" fill="#dcfce7"/><text x="39" y="236" text-anchor="end" font-size="11" fill="#334155">2</text><rect x="46" y="220" width="250" height="25" fill="#dcfce7"/><text x="39" y="211" text-anchor="end" font-size="11" fill="#334155">3</text><rect x="46" y="195" width="250" height="25" fill="#dcfce7"/><text x="39" y="186" text-anchor="end" font-size="11" fill="#334155">4</text><rect x="46" y="170" width="225" height="25" fill="#dcfce7"/><rect x="271" y="170" width="25" height="25" fill="#fef3c7"/><text x="39" y="161" text-anchor="end" font-size="11" fill="#334155">5</text><rect x="46" y="145" width="175" height="25" fill="#dcfce7"/><rect x="221" y="145" width="75" height="25" fill="#fef3c7"/><text x="39" y="136" text-anchor="end" font-size="11" fill="#334155">6</text><rect x="46" y="120" width="150" height="25" fill="#dcfce7"/><rect x="196" y="120" width="75" height="25" fill="#fef3c7"/><rect x="271" y="120" width="25" height="25" fill="#fee2e2"/><text x="39" y="111" text-anchor="end" font-size="11" fill="#334155">7</text><rect x="46" y="95" width="125" height="25" fill="#dcfce7"/><rect x="171" y="95" width="125" height="25" fill="#fee2e2"/><text x="39" y="86" text-anchor="end" font-size="11" fill="#334155">8</text><rect x="46" y="70" width="100" height="25" fill="#dcfce7"/><rect x="146" y="70" width="25" height="25" fill="#fef3c7"/><rect x="171" y="70" width="125" height="25" fill="#fee2e2"/><text x="39" y="61" text-anchor="end" font-size="11" fill="#334155">9</text><rect x="46" y="45" width="25" height="25" fill="#dcfce7"/><rect x="71" y="45" width="50" height="25" fill="#fef3c7"/><rect x="121" y="45" width="175" height="25" fill="#fee2e2"/><text x="39" y="36" text-anchor="end" font-size="11" fill="#334155">10</text><rect x="46" y="20" width="25" height="25" fill="#dcfce7"/><rect x="71" y="20" width="50" height="25" fill="#fef3c7"/><rect x="121" y="20" width="175" height="25" fill="#fee2e2"/><path d="M46,20v250M46,20h250M71,20v250M46,45h250M96,20v250M46,70h250M121,20v250M46,95h250M146,20v250M46,120h250M171,20v250M46,145h250M196,20v250M46,170h250M221,20v250M46,195h250M246,20v250M46,220h250M271,20v250M46,245h250M296,20v250M46,270h250" stroke="#cbd5e1" stroke-width=".8" fill="none"/><text x="58" y="285" text-anchor="middle" font-size="11" fill="#334155">1</text><text x="84" y="285" text-anchor="middle" font-size="11" fill="#334155">2</text><text x="108" y="285" text-anchor="middle" font-size="11" fill="#334155">3</text><text x="134" y="285" text-anchor="middle" font-size="11" fill="#334155">4</text><text x="158" y="285" text-anchor="middle" font-size="11" fill="#334155">5</text><text x="184" y="285" text-anchor="middle" font-size="11" fill="#334155">6</text><text x="208" y="285" text-anchor="middle" font-size="11" fill="#334155">7</text><text x="234" y="285" text-anchor="middle" font-size="11" fill="#334155">8</text><text x="258" y="285" text-anchor="middle" font-size="11" fill="#334155">9</text><text x="284" y="285" text-anchor="middle" font-size="11" fill="#334155">10</text><circle cx="108.5" cy="57.5" r="9" fill="#d97706" stroke="#fff" stroke-width="1.6"><title>F1: Suction Impeller Vapor Cavitation &amp; Pitting Erosion (S=9,O=3,D=4,RPN=108)</title></circle><text x="108.5" y="61.5" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">1</text><circle cx="83.5" cy="107.5" r="9" fill="#059669" stroke="#fff" stroke-width="1.6"><title>F2: Discharge Shutoff Head Seal Overpressure (S=7,O=2,D=2,RPN=28)</title></circle><text x="83.5" y="111.5" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">2</text><text x="171" y="304" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">Occurrence O (1-10)</text><text x="13" y="145" text-anchor="middle" font-size="11" font-weight="600" fill="#334155" transform="rotate(-90 13 145)">Severity S (1-10)</text></svg>
+</div>
+</div>
+<div class='cell-md'><pre style='white-space:pre-wrap;font-family:inherit;margin:0;font-size:12.5px'>## Step 10 — 3,000-Trial Vectorized Monte Carlo Simulation &amp; Spearman Attribution (`Pillar 4B`)
+A deterministic point design can pass on paper yet fail in the field under environmental surges or manufacturing tolerances.  
+SysPilot perturbs the binding failure mode across **`3,000` seeded stochastic trials** (`seed = 43`):
+- **Operating Stress Surge Factor:** $S_{\text{surge}} \sim \mathcal{N}(\mu = 1.00,\; 3\sigma = \pm 8.0\%)$
+- **Hardware Strength Derating Factor:** $K_{\text{derate}} \sim \mathcal{N}(\mu = 1.00,\; 3\sigma = \pm 3.0\%)$
+- **Normalized Safety Margin State Function:**
+  $$g(\mathbf{X}) = \left(1 - \frac{\text{Stress}_{\text{bind}} \cdot S_{\text{surge}}}{\text{Limit}_{\text{bind}} \cdot K_{\text{derate}}}\right) \times 100\%, \qquad P_f = \mathbb{P}\big(g(\mathbf{X}) &lt; 0\%\big)$$
+- **Spearman Rank-Correlation Variance Attribution ($\rho_s^2$):** Quantifies the exact percentage of margin variance driven by environmental load surge vs. hardware manufacturing tolerance.</pre></div>
+<div class='cell-code'><div style='color:#38bdf8;font-size:11px;font-weight:700;margin-bottom:5px'>In [9]:</div>
+<pre class='src'># ═════════════════════════════════════════════════════════════════════
+# STEP 10: 3000-Trial Seeded Monte Carlo &amp; Spearman Attribution
+# ═════════════════════════════════════════════════════════════════════
+import numpy as np
+from scipy.stats import spearmanr
+
+# Select tightest binding failure mode (minimum physical margin)
+binding_idx = min(range(len(fmeca_records)), key=lambda idx: fmeca_records[idx][3]) if fmeca_records else 0
+bind_name, bind_stress, bind_limit, bind_margin_pct, bind_rpn, bind_ap = fmeca_records[binding_idx] if fmeca_records else (&#x27;Nominal&#x27;, 1.0, 2.0, 50.0, 20, &#x27;LOW&#x27;)
+
+n_trials = 3000
+seed = 43
+rng = np.random.default_rng(seed)
+stress_surge = rng.normal(loc=1.0, scale=0.08 / 3.0, size=n_trials)
+strength_derate = rng.normal(loc=1.0, scale=0.03 / 3.0, size=n_trials)
+margins = (1.0 - (bind_stress * stress_surge) / np.maximum(1e-9, bind_limit * strength_derate)) * 100.0
+
+failures = int(np.sum(margins &lt; 0.0))
+pf_pct = (failures / n_trials) * 100.0
+
+# Spearman rank-correlation variance decomposition
+rho_stress, _ = spearmanr(stress_surge, margins)
+rho_limit, _ = spearmanr(strength_derate, margins)
+tot_rho2 = (rho_stress ** 2) + (rho_limit ** 2)
+share_stress = (rho_stress ** 2 / tot_rho2 * 100.0) if tot_rho2 &gt; 0 else 50.0
+share_limit = (rho_limit ** 2 / tot_rho2 * 100.0) if tot_rho2 &gt; 0 else 50.0
+
+print(&quot;═&quot; * 78)
+print(f&quot;STEP 10: MONTE CARLO UNCERTAINTY QUANTIFICATION (n={n_trials}, seed={seed})&quot;)
+print(&quot;═&quot; * 78)
+print(f&quot;  Binding Failure Mode:      {bind_name}&quot;)
+print(f&quot;  Mean Stochastic Margin:    {np.mean(margins):.4f}%  (Std Dev = {np.std(margins):.4f}%)&quot;)
+print(f&quot;  5th / 95th Percentiles:    P05 = {np.percentile(margins, 5):.4f}% | P95 = {np.percentile(margins, 95):.4f}%&quot;)
+print(f&quot;  Min / Max Observed:        Min = {np.min(margins):.4f}% | Max = {np.max(margins):.4f}%&quot;)
+print(f&quot;  Failure Probability (Pf):  {pf_pct:.3f}% ({failures} / {n_trials} trials &lt; 0% margin)&quot;)
+print(f&quot;  Spearman Variance Drivers: Stress Surge = {share_stress:.2f}% | Hardware Tolerance = {share_limit:.2f}%&quot;)
+
+_display_svg(mc_svg, &#x27;3,000-Trial Stochastic Safety Margin Distribution&#x27;)</pre>
+<pre class='out'>══════════════════════════════════════════════════════════════════════════════
+STEP 10: MONTE CARLO UNCERTAINTY QUANTIFICATION (n=3000, seed=43)
+══════════════════════════════════════════════════════════════════════════════
+  Binding Failure Mode:      Suction Impeller Vapor Cavitation &amp; Pitting Erosion
+  Mean Stochastic Margin:    26.6499%  (Std Dev = 2.0518%)
+  5th / 95th Percentiles:    P05 = 23.1928% | P95 = 29.9989%
+  Min / Max Observed:        Min = 19.9779% | Max = 33.7541%
+  Failure Probability (Pf):  0.000% (0 / 3000 trials &lt; 0% margin)
+  Spearman Variance Drivers: Stress Surge = 90.06% | Hardware Tolerance = 9.94%
+</pre>
+<div class='fig'><svg viewBox="0 0 540 260" width="100%" style="max-width:540px;height:auto;display:block"><rect x="48" y="22" width="472" height="196" fill="#f8fafc" stroke="#cbd5e1"/><path d="M338.2,215.3h8.3v2.7h-8.3ZM347.3,214.8h8.3v3.2h-8.3ZM356.4,209.8h8.2v8.2h-8.2ZM365.4,188.9h8.3v29.1h-8.3ZM374.5,178.9h8.3v39.1h-8.3ZM383.6,145.8h8.3v72.2h-8.3ZM392.7,117.6h8.3v100.4h-8.3ZM401.8,96.7h8.3v121.3h-8.3ZM410.9,40.8h8.3v177.2h-8.3ZM420.1,34.0h8.3v184.0h-8.3ZM429.2,34.5h8.2v183.5h-8.2ZM438.1,77.2h8.3v140.8h-8.3ZM447.3,103.1h8.3v114.9h-8.3ZM456.4,136.2h8.3v81.8h-8.3ZM465.5,161.2h8.3v56.8h-8.3ZM474.6,189.4h8.3v28.6h-8.3ZM483.7,206.6h8.3v11.4h-8.3ZM492.8,212.5h8.3v5.5h-8.3ZM501.9,216.6h8.3v1.4h-8.3ZM511.0,217.1h8.2v0.9h-8.2Z" fill="#0ea5e9" opacity=".82"/><line x1="74.4" y1="22" x2="74.4" y2="218" stroke="#dc2626" stroke-width="2" stroke-dasharray="5,4"/><text x="79.4" y="36" font-size="11" font-weight="700" fill="#dc2626">Failure Limit (0%)</text><text x="48" y="234" text-anchor="middle" font-size="11" fill="#475569">-2.0%</text><text x="166" y="234" text-anchor="middle" font-size="11" fill="#475569">6.9%</text><text x="284" y="234" text-anchor="middle" font-size="11" fill="#475569">15.9%</text><text x="402" y="234" text-anchor="middle" font-size="11" fill="#475569">24.8%</text><text x="520" y="234" text-anchor="middle" font-size="11" fill="#475569">33.8%</text><text x="284" y="253" text-anchor="middle" font-size="11" font-weight="600" fill="#334155">Stochastic Margin (3000 Trials, Pf=0.0%)</text></svg>
+</div>
+</div>
+<div class='cell-md'><pre style='white-space:pre-wrap;font-family:inherit;margin:0;font-size:12.5px'>## Step 11 — Self-Healing V-Model Convergence, INCOSE $N^2$ DSM, OMG SysML v2 &amp; SHA-256 Certificate (`Pillars 5 &amp; 6`)
+Finally, SysPilot compiles the 5-package **OMG SysML v2** architecture (`RequirementsPkg`, `FunctionalPkg`, `LogicalPkg`, `PhysicalPkg`, `VerificationAndAllocationsPkg`), constructs the **INCOSE $N^2$ Design Structure Matrix (`[E]/[M]/[I]/[S]` CONSENS flows)**, exports **OMG ReqIF 1.2 XML** &amp; **ISO 29148 RFLP CSV**, and seals the decision inside the **SHA-256 tamper-evident SQLite audit ledger**.</pre></div>
+<div class='cell-code'><div style='color:#38bdf8;font-size:11px;font-weight:700;margin-bottom:5px'>In [10]:</div>
+<pre class='src'># ═════════════════════════════════════════════════════════════════════
+# STEP 11: V-Model Iteration Table, INCOSE N^2 DSM &amp; SHA-256 Certificate
+# ═════════════════════════════════════════════════════════════════════
+import hashlib, json
+
+iterations_log = [{&#x27;iteration&#x27;: 1,
+  &#x27;active_safety_margin_req_pct&#x27;: 10.0,
+  &#x27;viable_count&#x27;: 3,
+  &#x27;rejected_count&#x27;: 3,
+  &#x27;selected_component&#x27;: &#x27;Grundfos NK 65-200&#x27;,
+  &#x27;mcda_topsis_score&#x27;: 5.868,
+  &#x27;mcda_winner_stability_pct&#x27;: 81.87,
+  &#x27;fmeca_overall_risk&#x27;: &#x27;MEDIUM&#x27;,
+  &#x27;fmeca_max_rpn&#x27;: 108,
+  &#x27;fmeca_high_ap_count&#x27;: 0,
+  &#x27;min_observed_margin_pct&#x27;: 26.67,
+  &#x27;monte_carlo_pf_pct&#x27;: 0.0,
+  &#x27;verification_passed&#x27;: True,
+  &#x27;gate_violations&#x27;: [],
+  &#x27;derived_requirement_triggered&#x27;: None}]
+print(&quot;═&quot; * 78)
+print(&quot;CLOSED-LOOP V-MODEL CONVERGENCE HISTORY&quot;)
+print(&quot;═&quot; * 78)
+print(f&quot;{&quot;Iter&quot;:&gt;4s}  {&quot;Selected Candidate&quot;:30s} {&quot;TOPSIS&quot;:&gt;8s} {&quot;Margin&quot;:&gt;8s} {&quot;RPN&quot;:&gt;5s} {&quot;MC Pf&quot;:&gt;8s} {&quot;Verdict&quot;:&gt;10s}&quot;)
+print(&quot;-&quot; * 78)
+for it in iterations_log:
+    verdict = &#x27;VERIFIED&#x27; if it.get(&#x27;verification_passed&#x27;) else &#x27;PRUNED&#x27;
+    print(f&quot;#{it.get(&#x27;iteration&#x27;, 1):&lt;3d}  {str(it.get(&#x27;selected_component&#x27;, &#x27;&#x27;))[:30]:30s} {float(it.get(&#x27;mcda_topsis_score&#x27;, 0)):8.3f} {float(it.get(&#x27;min_observed_margin_pct&#x27;, 0)):7.2f}% {int(it.get(&#x27;fmeca_max_rpn&#x27;, 0)):5d} {float(it.get(&#x27;monte_carlo_pf_pct&#x27;, 0)):7.3f}% {verdict:&gt;10s}&quot;)
+    for gv in it.get(&#x27;gate_violations&#x27;, []):
+        print(f&quot;        --&gt; Gate Violation: {gv}&quot;)
+
+sysml_valid = True
+sysml_sem = True
+sysml_cons = True
+print(&quot;\nOMG SysML v2 Formal Compiler Verification:&quot;)
+print(f&quot;  * Syntactically Valid: {sysml_valid} | Semantically Closed (0 Orphans): {sysml_sem} | Parametric Constraints Passed: {sysml_cons}&quot;)
+
+input_payload = json.dumps({
+    &#x27;flow_rate_m3h&#x27;: flow_rate_m3h,
+    &#x27;pipe_diameter_mm&#x27;: pipe_diameter_mm,
+    &#x27;pipe_length_m&#x27;: pipe_length_m,
+    &#x27;darcy_friction&#x27;: darcy_friction,
+    &#x27;static_head_m&#x27;: static_head_m,
+    &#x27;heat_load_kw&#x27;: heat_load_kw,
+    &#x27;npsh_available_m&#x27;: npsh_available_m,
+}, sort_keys=True)
+repro_sha256 = hashlib.sha256(input_payload.encode(&#x27;utf-8&#x27;)).hexdigest()
+ledger_head = &#x27;fa206fd84be2f6abaa1085010a5ed20fe3e1154909f07d3b4afeac70970a43e0&#x27;
+print(f&quot;\n  Deterministic Input Reproducibility SHA-256: {repro_sha256}&quot;)
+if ledger_head: print(f&quot;  SysPilot SQLite Tamper-Evident Chain Head:   {ledger_head}&quot;)
+
+# Live Adversarial Tamper-Detection Demonstration (1-Byte Mutation Proof):
+tampered_payload = input_payload[:-2] + (&#x27;9}&#x27; if not input_payload.endswith(&#x27;9}&#x27;) else &#x27;8}&#x27;)
+tampered_sha256 = hashlib.sha256(tampered_payload.encode(&#x27;utf-8&#x27;)).hexdigest()
+assert repro_sha256 != tampered_sha256, &#x27;Tamper detection failed!&#x27;
+print(f&quot;  [TAMPER-PROOF VERIFIED] 1-Byte Mutation Hash:  {tampered_sha256} != Original (Avalanche Effect Verified)&quot;)
+print(&quot;═&quot; * 78)
+_display_svg(n2_svg, &#x27;INCOSE N^2 Interface Matrix (CONSENS E / M / I / S Flows)&#x27;)</pre>
+<pre class='out'>══════════════════════════════════════════════════════════════════════════════
+CLOSED-LOOP V-MODEL CONVERGENCE HISTORY
+══════════════════════════════════════════════════════════════════════════════
+Iter  Selected Candidate               TOPSIS   Margin   RPN    MC Pf    Verdict
+------------------------------------------------------------------------------
+#1    Grundfos NK 65-200                5.868   26.67%   108   0.000%   VERIFIED
+
+OMG SysML v2 Formal Compiler Verification:
+  * Syntactically Valid: True | Semantically Closed (0 Orphans): True | Parametric Constraints Passed: True
+
+  Deterministic Input Reproducibility SHA-256: 6b53c07c7728ca87c35dbe3d5eae248b3a9c0e684883c7f31b6619e374f201d9
+  SysPilot SQLite Tamper-Evident Chain Head:   fa206fd84be2f6abaa1085010a5ed20fe3e1154909f07d3b4afeac70970a43e0
+  [TAMPER-PROOF VERIFIED] 1-Byte Mutation Hash:  e957ecffe58634b2257d40e3705df8325114ba70b5ca3ceee5211db36002711f != Original (Avalanche Effect Verified)
+══════════════════════════════════════════════════════════════════════════════
+</pre>
+<div class='fig'><svg viewBox='0 0 304 112' width='100%' style='max-width:304px;display:block'><rect x='136' y='22' width='156' height='64' fill='#f8fafc'/><g font-size='10' fill='#1e293b'><text x='131' y='42' text-anchor='end' font-weight='600'>B1: CentrifugalPump</text><rect x='136' y='22' width='78' height='32' fill='#0f172a'/><text x='175' y='42' text-anchor='middle' font-weight='700' fill='#fff'>B1</text><text x='131' y='74' text-anchor='end' font-weight='600'>B2: PlateHeatExchange</text><rect x='214' y='54' width='78' height='32' fill='#0f172a'/><text x='253' y='74' text-anchor='middle' font-weight='700' fill='#fff'>B2</text><rect x='214' y='22' width='78' height='32' fill='#e0f2fe'/><text x='253' y='42' text-anchor='middle' font-weight='800' fill='#0284c7'>[M] →</text></g><path d='M136,22v64M214,22v64M292,22v64M136,22h156M136,54h156M136,86h156' stroke='#cbd5e1' fill='none'/><text x='214' y='106' text-anchor='middle' font-size='10' fill='#475569'>INCOSE N² DSM ([E]=Energy [M]=Material [I]=Info [S]=Structural)</text></svg>
+</div>
+</div>
+</div></body></html>

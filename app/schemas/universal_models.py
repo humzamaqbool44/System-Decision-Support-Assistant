@@ -77,6 +77,10 @@ class UniversalPhysicsParams(BaseModel):
         default_factory=dict,
         description="Units of unknown variables when using inverse root-finding in solve_for (e.g., {'I_min': 'm**4'})",
     )
+    expected_units: Dict[str, str] = Field(
+        default_factory=dict,
+        description="Optional map of LHS output variable -> expected physical unit to enforce dimensional homogeneity (e.g., {'P_loss': 'W', 'm_wet': 'kg'})",
+    )
     constraints: List[Union[ConstraintCheckSpec, str]] = Field(
         default_factory=list,
         description="Optional inequality constraints (e.g., 'sigma_bending <= 250 MPa' or ConstraintCheckSpec)",
@@ -189,6 +193,9 @@ class UniversalMCDAResult(BaseModel):
     ideal_best: Dict[str, float]
     ideal_worst: Dict[str, float]
     ranked_candidates: List[UniversalScoredCandidate]
+    wsm_winner: str = ""
+    method_divergence_detected: bool = False
+    cross_method_governance_note: str = ""
     recommendation: str
 
 
@@ -370,6 +377,8 @@ class CompileSysMLResult(BaseModel):
     orphan_requirements: List[str] = Field(default_factory=list)
     unallocated_logical_parts: List[str] = Field(default_factory=list)
     port_conjugation_errors: List[str] = Field(default_factory=list)
+    undefined_references: List[str] = Field(default_factory=list)
+    referential_integrity_passed: bool = True
     metamodel_conformance_passed: bool = True
     evaluated_constraints: List[Dict[str, Any]]
     all_constraints_satisfied: bool
@@ -473,8 +482,8 @@ class RankReversalCheck(BaseModel):
 class WeightStabilityParams(BaseModel):
     """MANDATORY DECISION-ROBUSTNESS TOOL: Audits MCDA trade-off stability via 1D critical weight-flip boundaries, 2,000-trial stakeholder weight perturbation, and Belton-Gear leave-one-out Rank-Reversal testing."""
     problem_name: str = Field("MCDA Stakeholder Weight-Stability & Rank-Reversal Audit", description="Audit title")
-    candidates: List[Dict[str, Any]] = Field(..., min_length=2, description="Viable candidate dicts with 'name' and metric values")
-    criteria: List[CriterionSpec] = Field(..., min_length=2, description="Criteria with baseline stakeholder weights and directions")
+    candidates: List[Dict[str, Any]] = Field(..., min_length=1, description="Viable candidate dicts with 'name' and metric values")
+    criteria: List[CriterionSpec] = Field(..., min_length=1, description="Criteria with baseline stakeholder weights and directions")
     method: Literal["topsis", "wsm"] = Field("topsis", description="Primary MCDA method to audit")
     perturbation_pct: float = Field(30.0, ge=5.0, le=80.0, description="Stakeholder weight uncertainty +/- percentage for Monte Carlo stability")
     n_trials: int = Field(2000, ge=200, le=10000)
@@ -527,16 +536,30 @@ class ClosedLoopVModelParams(BaseModel):
     )
     inputs: Dict[str, Union[float, int, str]] = Field(
         default_factory=dict,
-        description="Operating & requirement parameters overriding domain defaults (e.g. {'panel_count': 14, 'T_min': -10} or {'span_length': 8.5})",
+        description=(
+            "Operating & requirement parameters overriding domain defaults. EXACT DOMAIN KEYS: "
+            "solar_pv={panel_count, voc_stc, vmp_stc, alpha_voc, alpha_vmp, power_stc, T_min, T_stc, T_hot_cell}; "
+            "aerospace_orbital={dry_mass_kg, max_wet_mass_kg, target_delta_v_ms, heliocentric_distance_au, payload_power_w, solar_cell_eff, solar_derating, orbit_altitude_km}; "
+            "structural_mech={span_length, central_point_load, distributed_load, youngs_modulus, yield_strength, safety_factor_req, deflection_ratio_limit}; "
+            "battery_ess={backup_power_kw, backup_duration_h, depth_of_discharge, round_trip_eff, bus_voltage_v, pack_internal_res_mohm}; "
+            "ev_robotics_drive={vehicle_mass, cruise_speed, grade_angle, rolling_coeff, drag_coeff, frontal_area, wheel_radius, gear_ratio, drivetrain_eff}; "
+            "thermal_fluid={flow_rate_m3h, pipe_diameter_mm, pipe_length_m, darcy_friction, static_head_m, heat_load_kw, npsh_available_m}; "
+            "uav_aerospace_drone={payload_mass, frame_avionics_mass, battery_mass, num_rotors, prop_diameter, figure_of_merit, motor_esc_eff, flight_time_req_min, battery_specific_energy}; "
+            "green_h2_electrolyzer={target_h2_rate_kgh, faradaic_eff, cell_operating_voltage, rectifier_eff, cooling_water_dt} (use evaluate_custom_plm_bom_tool for multi-skid MW plant scaling)."
+        ),
     )
     weights: Optional[Dict[str, float]] = Field(None, description="Optional stakeholder MCDA weights")
     custom_catalog: Optional[Union[str, List[Dict[str, Any]]]] = Field(
         None,
-        description="Optional live PLM vendor BOM (either CSV text with header row OR list of component dicts) to evaluate instead of or alongside the static YAML catalog",
+        description="Optional live PLM vendor BOM (either CSV text with header row OR list of component dicts). IMPORTANT: Whenever the user attaches or pastes a CSV/JSON datasheet, pass that CSV text here AND set include_builtin_catalog=False so you evaluate the user's exact uploaded datasheet!",
     )
     include_builtin_catalog: bool = Field(
         True,
         description="When custom_catalog is supplied, set False to evaluate ONLY the user-supplied PLM BOM, or True to merge with built-in catalog",
+    )
+    severity_overrides: Optional[Dict[str, int]] = Field(
+        None,
+        description="Optional FMECA base_severity (1-10) overrides matched by keyword against failure mode name (e.g. {'overvoltage': 10})",
     )
     required_safety_margin_pct: float = Field(
         10.0,
@@ -562,6 +585,7 @@ class ClosedLoopVModelResult(BaseModel):
     self_healing_triggered: bool
     iterations: List[VModelIterationRecord]
     final_selected_component: str
+    catalog_source: str = ""
     solved_physics: Dict[str, Any]
     final_compatibility: Dict[str, Any]
     final_mcda_and_stability: Dict[str, Any]
@@ -570,8 +594,17 @@ class ClosedLoopVModelResult(BaseModel):
     rflp_markdown_table: str
     mermaid_rflp_diagram: str
     mermaid_sysml_ibd_diagram: str = ""
+    incose_n2_interface_matrix: Dict[str, Any] = Field(default_factory=dict)
     omg_sysml_v2_full_model: str
+    sysml_compiler_verification: Dict[str, Any] = Field(default_factory=dict)
+    audit_chain_verification: Dict[str, Any] = Field(default_factory=dict)
     visual_cockpit_html_path: str = ""
+    self_contained_html: str = ""
+    claude_visual_overview_mandate: str = ""
+    sysml_export_path: str = ""
+    reqif_export_path: str = ""
+    rflp_csv_export_path: str = ""
+    trace_notebook_path: Optional[str] = None
     executive_engineering_summary: str
 
 
@@ -629,6 +662,11 @@ class CustomPLMBOMResult(BaseModel):
     weight_stability_audit: Dict[str, Any]
     fmeca_and_monte_carlo: Dict[str, Any]
     sysml_v2_modular_package: str
+    sysml_compiler_verification: Dict[str, Any] = Field(default_factory=dict)
+    audit_chain_verification: Dict[str, Any] = Field(default_factory=dict)
+    visual_cockpit_html_path: str = ""
+    self_contained_html: str = ""
+    claude_visual_overview_mandate: str = ""
 
 
 # ============================================================================
@@ -653,6 +691,10 @@ class VisualCockpitResult(BaseModel):
     converged: bool
     self_healing_triggered: bool
     html_export_path: str
+    sysml_export_path: str = ""
+    reqif_export_path: str = ""
+    rflp_csv_export_path: str = ""
+    incose_n2_markdown_table: str = ""
     mermaid_rflp_diagram: str
     mermaid_sysml_ibd_diagram: str
     claude_artifact_instruction: str

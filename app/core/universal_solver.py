@@ -140,15 +140,36 @@ def _make_pint_eval_env(env_quantities: Dict[str, pint.Quantity]) -> Dict[str, A
     def _sqrt(x):
         return x ** 0.5
 
+    def _asin(x):
+        if isinstance(x, pint.Quantity):
+            if not x.dimensionless:
+                raise pint.DimensionalityError(x.units, UREG.dimensionless, extra_msg=" in asin() — argument must be dimensionless")
+            return Q_(math.asin(float(x.to_base_units().magnitude)), "dimensionless")
+        return math.asin(float(x))
+
+    def _acos(x):
+        if isinstance(x, pint.Quantity):
+            if not x.dimensionless:
+                raise pint.DimensionalityError(x.units, UREG.dimensionless, extra_msg=" in acos() — argument must be dimensionless")
+            return Q_(math.acos(float(x.to_base_units().magnitude)), "dimensionless")
+        return math.acos(float(x))
+
+    def _atan(x):
+        if isinstance(x, pint.Quantity):
+            if not x.dimensionless:
+                raise pint.DimensionalityError(x.units, UREG.dimensionless, extra_msg=" in atan() — argument must be dimensionless")
+            return Q_(math.atan(float(x.to_base_units().magnitude)), "dimensionless")
+        return math.atan(float(x))
+
     safe_env: Dict[str, Any] = {
         "__builtins__": {},
         "sqrt": _sqrt,
         "sin": np.sin,
         "cos": np.cos,
         "tan": np.tan,
-        "asin": np.arcsin,
-        "acos": np.arccos,
-        "atan": np.arctan,
+        "asin": _asin,
+        "acos": _acos,
+        "atan": _atan,
         "exp": _exp,
         "ln": _ln,
         "log": _ln,
@@ -296,7 +317,7 @@ def solve_universal_physics(
                     continue
 
                 rhs_dim = str(rhs_qty.dimensionality)
-                target_unit_str = eq.expected_unit or params.unknown_units.get(lhs_clean)
+                target_unit_str = eq.expected_unit or params.expected_units.get(lhs_clean) or params.unknown_units.get(lhs_clean)
 
                 if target_unit_str:
                     target_unit_qty = Q_(1.0, target_unit_str)

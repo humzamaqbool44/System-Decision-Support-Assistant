@@ -1,5 +1,12 @@
 .env
+.venv/
 __pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
 .DS_Store
+*.lnk
+.claude/
 syspilot_logs.db
 app/data/syspilot_logs.db
+app/data/last_vmodel_cache.json

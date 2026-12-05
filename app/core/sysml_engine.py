@@ -163,11 +163,12 @@ class _SysMLPartNamespace:
 
 def compile_and_verify_sysml(params: CompileSysMLParams) -> CompileSysMLResult:
     """
-    4-Layer Formal SysML v2 Metamodel & AST Constraint Verifier:
+    5-Layer Formal OMG SysML v2 Metamodel, Referential-Integrity & AST Constraint Verifier:
       1. RFLP Requirement Satisfaction Closure (`requirement def` <-> `satisfy ... by ...`)
-      2. Port Direction & Interface-Type Conjugation (`connect A.outPort to B.inPort`)
+      2. Port Direction & Interface-Type Conjugation (`connect A.outPort to B.inPort`, supporting both `part def` & `part` usages)
       3. Logical-to-Physical Allocation Closure (`LogicalPkg` <-> `allocate ... to ...`)
-      4. AST-Sandboxed Parametric `constraint { ... }` Execution (zero Python `eval()`).
+      4. Strict Symbol & Port-Type Referential Integrity (`port def`, `action def`, `part def`, `satisfy`, `allocate`)
+      5. AST-Sandboxed Parametric `constraint { ... }` Execution (zero Python `eval()`).
     """
     code = params.sysml_code
     clean_code = re.sub(r"/\*.*?\*/", "", code, flags=re.DOTALL)
@@ -175,10 +176,13 @@ def compile_and_verify_sysml(params: CompileSysMLParams) -> CompileSysMLResult:
 
     parts_found = re.findall(r"\b(?:package|part\s+def|part)\s+([A-Za-z_][A-Za-z0-9_]*)", clean_code)
     reqs_found = re.findall(r"\brequirement\s+def\s+([A-Za-z_][A-Za-z0-9_]*)", clean_code)
-    ports_found = [
-        f"{m[0]} port {m[1]} : {m[2]}"
-        for m in re.findall(r"\b(in|out|inout)\s+port\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([A-Za-z_][A-Za-z0-9_]*)", clean_code)
-    ]
+    actions_found = re.findall(r"\baction\s+def\s+([A-Za-z_][A-Za-z0-9_]*)", clean_code)
+    port_defs_found = re.findall(r"\bport\s+def\s+([A-Za-z_][A-Za-z0-9_]*)", clean_code)
+    raw_port_tuples = re.findall(
+        r"\b(in|out|inout)\s+port\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([A-Za-z_][A-Za-z0-9_]*)",
+        clean_code,
+    )
+    ports_found = [f"{m[0]} port {m[1]} : {m[2]}" for m in raw_port_tuples]
     allocs_raw = re.findall(r"\ballocate\s+([A-Za-z0-9_.]+)\s+to\s+([A-Za-z0-9_.]+)\s*;", clean_code)
     allocs_found = [f"allocate {m[0]} to {m[1]}" for m in allocs_raw]
 
@@ -190,11 +194,20 @@ def compile_and_verify_sysml(params: CompileSysMLParams) -> CompileSysMLResult:
         clean_code,
     )
 
+    # Map composite `part usageName : PartDefType` usages so `connect usageName.pOut to ...` resolves cleanly
+    part_usage_map: Dict[str, str] = {}
+    for u_name, u_type in re.findall(
+        r"\bpart\s+(?!def\b)([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([A-Za-z_][A-Za-z0-9_.]*)",
+        clean_code,
+    ):
+        part_usage_map[u_name] = u_type.split(".")[-1]
+
     # Scoped walk over lines for attributes, typed ports per part, and LogicalPkg membership
     flat_attrs: Dict[str, Any] = {}
     scoped_attrs: Dict[str, Dict[str, Any]] = {}
     port_registry: Dict[tuple[str, str], tuple[str, str]] = {}
     logical_pkg_parts: List[str] = []
+    composite_containers: set[str] = set()
 
     current_part: str | None = None
     in_logical_pkg = False
@@ -214,6 +227,9 @@ def compile_and_verify_sysml(params: CompileSysMLParams) -> CompileSysMLResult:
             scoped_attrs.setdefault(camel, scoped_attrs[current_part])
             if in_logical_pkg and current_part not in logical_pkg_parts:
                 logical_pkg_parts.append(current_part)
+
+        if current_part and re.search(r"\bpart\s+(?!def\b)[A-Za-z_][A-Za-z0-9_]*\s*:", line):
+            composite_containers.add(current_part)
 
         for p_dir, p_name, p_type in re.findall(
             r"\b(in|out|inout)\s+port\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([A-Za-z_][A-Za-z0-9_]*)",
@@ -244,27 +260,34 @@ def compile_and_verify_sysml(params: CompileSysMLParams) -> CompileSysMLResult:
         if in_logical_pkg and brace_depth <= logical_brace_depth:
             in_logical_pkg = False
 
+    for u_inst, u_def in part_usage_map.items():
+        if u_def in scoped_attrs and u_inst not in scoped_attrs:
+            scoped_attrs[u_inst] = scoped_attrs[u_def]
+
     # Layer 1: Requirement satisfaction closure
     satisfied_req_short = {src.split(".")[-1] for src, _ in satisfy_raw}
     orphan_reqs: List[str] = []
     if reqs_found and (satisfy_raw or params.strict_metamodel):
         orphan_reqs = [r for r in reqs_found if r not in satisfied_req_short]
 
-    # Layer 2: Logical-to-Physical allocation closure
+    # Layer 2: Logical-to-Physical allocation closure (leaf logical parts; composite assembly containers optional)
     allocated_logical_short = {src.split(".")[-1] for src, _ in allocs_raw}
     unallocated_logical: List[str] = []
     if logical_pkg_parts and params.strict_metamodel:
-        unallocated_logical = [lp for lp in logical_pkg_parts if lp not in allocated_logical_short]
+        unallocated_logical = [
+            lp for lp in logical_pkg_parts
+            if lp not in allocated_logical_short and lp not in composite_containers
+        ]
 
-    # Layer 3: Port direction & interface-type conjugation verification
+    # Layer 3: Port direction & interface-type conjugation verification (resolves both part defs & composite part usages)
     port_conns_verified: List[Dict[str, Any]] = []
     port_conj_errors: List[str] = []
 
     for src_part_raw, src_port, dst_part_raw, dst_port in connect_raw:
         src_part = src_part_raw.split(".")[-1]
         dst_part = dst_part_raw.split(".")[-1]
-        src_info = port_registry.get((src_part, src_port))
-        dst_info = port_registry.get((dst_part, dst_port))
+        src_info = port_registry.get((src_part, src_port)) or port_registry.get((part_usage_map.get(src_part, ""), src_port))
+        dst_info = port_registry.get((dst_part, dst_port)) or port_registry.get((part_usage_map.get(dst_part, ""), dst_port))
 
         if src_info is None:
             err = f"Connection '{src_part}.{src_port} -> {dst_part}.{dst_port}' references undeclared port '{src_part}.{src_port}'."
@@ -304,6 +327,34 @@ def compile_and_verify_sysml(params: CompileSysMLParams) -> CompileSysMLResult:
                 "valid": True,
             })
 
+    # Layer 4: Strict Symbol & Port-Type Referential Integrity
+    undefined_refs: List[str] = []
+    if params.strict_metamodel:
+        declared_symbols = set(parts_found) | set(reqs_found) | set(actions_found) | set(part_usage_map.keys())
+        declared_port_types = set(port_defs_found) | {"Real", "Integer", "Boolean", "String"}
+        if "package LogicalPkg" in clean_code:
+            for _, p_name, p_type in raw_port_tuples:
+                if p_type not in declared_port_types:
+                    msg = f"Port '{p_name}' references undeclared port def '{p_type}'."
+                    if msg not in undefined_refs:
+                        undefined_refs.append(msg)
+        for src_a, dst_a in allocs_raw:
+            s_short = src_a.split(".")[-1]
+            d_short = dst_a.split(".")[-1]
+            if s_short not in declared_symbols:
+                undefined_refs.append(f"Allocation source '{src_a}' is not declared in model.")
+            if d_short not in declared_symbols:
+                undefined_refs.append(f"Allocation target '{dst_a}' is not declared in model.")
+        for req_s, tgt_s in satisfy_raw:
+            r_short = req_s.split(".")[-1]
+            t_short = tgt_s.split(".")[-1]
+            if r_short not in set(reqs_found):
+                undefined_refs.append(f"Satisfy link references undeclared requirement '{req_s}'.")
+            if t_short not in declared_symbols:
+                undefined_refs.append(f"Satisfy link target '{tgt_s}' is not declared in model.")
+
+    ref_ok = len(undefined_refs) == 0
+
     # Apply explicit override_attributes (supports both 'vMax' and 'inverter.vMax')
     for ov_k, ov_v in params.override_attributes.items():
         if "." in ov_k:
@@ -326,7 +377,7 @@ def compile_and_verify_sysml(params: CompileSysMLParams) -> CompileSysMLResult:
     for scope_name, s_dict in scoped_attrs.items():
         eval_ns[scope_name] = _SysMLPartNamespace(s_dict)
 
-    # Layer 4: AST-Sandboxed Parametric `constraint { ... }` Execution
+    # Layer 5: AST-Sandboxed Parametric `constraint { ... }` Execution
     constraint_exprs = re.findall(r"\bconstraint\s*\{([^{}]+)\}", clean_code)
     eval_results: List[Dict[str, Any]] = []
     constraints_ok = True
@@ -350,7 +401,7 @@ def compile_and_verify_sysml(params: CompileSysMLParams) -> CompileSysMLResult:
                 "status": f"UNRESOLVED ({exc})",
             })
 
-    metamodel_ok = (len(port_conj_errors) == 0) and (len(orphan_reqs) == 0) and (len(unallocated_logical) == 0)
+    metamodel_ok = (len(port_conj_errors) == 0) and (len(orphan_reqs) == 0) and (len(unallocated_logical) == 0) and ref_ok
     if params.strict_metamodel:
         overall_ok = constraints_ok and metamodel_ok
     else:
@@ -367,6 +418,8 @@ def compile_and_verify_sysml(params: CompileSysMLParams) -> CompileSysMLResult:
         orphan_requirements=orphan_reqs,
         unallocated_logical_parts=unallocated_logical,
         port_conjugation_errors=port_conj_errors,
+        undefined_references=undefined_refs,
+        referential_integrity_passed=ref_ok,
         metamodel_conformance_passed=metamodel_ok,
         evaluated_constraints=eval_results,
         all_constraints_satisfied=overall_ok,

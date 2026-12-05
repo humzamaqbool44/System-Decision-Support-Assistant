@@ -199,10 +199,28 @@ def run_universal_mcda(params: UniversalMCDAParams) -> UniversalMCDAResult:
     ]
 
     winner = ranked_out[0]
+    topsis_leader = max(ranked_out, key=lambda c: c.topsis_score)
+    wsm_leader = max(ranked_out, key=lambda c: c.wsm_score)
+    diverged = topsis_leader.name != wsm_leader.name
+    if diverged:
+        cross_note = (
+            f"CROSS-METHOD DIVERGENCE DETECTED: Euclidean Vector TOPSIS selects '{topsis_leader.name}' "
+            f"({topsis_leader.topsis_score}/10) because proportional dispersion dominates Euclidean ideal distance, "
+            f"whereas Linear Min-Max Utility WSM selects '{wsm_leader.name}' ({wsm_leader.wsm_score}/10). "
+            f"Both reside on the Pareto frontier—prefer '{topsis_leader.name}' when relative percentage cost/metric "
+            f"spread is paramount, or '{wsm_leader.name}' when unit-range linear utility dominates."
+        )
+    else:
+        cross_note = (
+            f"CONVERGENT RANKING: Both Euclidean Vector TOPSIS ({topsis_leader.topsis_score}/10) and "
+            f"Linear Min-Max WSM ({wsm_leader.wsm_score}/10) agree on '{topsis_leader.name}' as Rank #1."
+        )
+
     rec = (
         f"Recommended: {winner.name} ({params.method.upper()} score {winner.primary_score}/10.0, "
         f"Pareto-optimal={winner.is_pareto_optimal}). "
-        f"Pareto frontier contains {len(pareto_names)}/{n} feasible designs: {pareto_names}."
+        f"Pareto frontier contains {len(pareto_names)}/{n} feasible designs: {pareto_names}. "
+        f"{cross_note}"
     )
     if excluded:
         rec += f" Excluded {len(excluded)} hard-violating candidates."
@@ -216,6 +234,9 @@ def run_universal_mcda(params: UniversalMCDAParams) -> UniversalMCDAResult:
         ideal_best=raw_ideal_best,
         ideal_worst=raw_ideal_worst,
         ranked_candidates=ranked_out,
+        wsm_winner=wsm_leader.name,
+        method_divergence_detected=diverged,
+        cross_method_governance_note=cross_note,
         recommendation=rec,
     )
 

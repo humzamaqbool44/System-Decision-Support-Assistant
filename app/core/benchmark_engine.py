@@ -1,15 +1,8 @@
 """
-Empirical Hallucination Trap & Multi-Domain Verification Proof Suite (SysPilot v3.0).
+Empirical Hallucination Trap & Multi-Domain Verification Proof Suite (SysPilot v4.0).
 
-Provides reproducible, publication-ready empirical proof across 6 engineering traps
-demonstrating why raw LLM inference fails on physical systems and how SysPilot's
-Neuro-Symbolic Kernel guarantees:
-  1. Offset-temperature & physical-constant exactness (Thermodynamics / Space)
-  2. High-order unit exponent conversion without scale drift (Eurocode 3 Structures)
-  3. Transcendental / exponential inverse root-finding accuracy (Astrodynamics)
-  4. Active interception of hallucinated formulas via the Pint Dimensional Firewall
-  5. AIAG-VDA High-Severity / Low-RPN safety blind-spot detection
-  6. Stochastic tail-risk Probability of Failure (Pf) invisible to deterministic point guesses
+Provides reproducible, publication-ready empirical proof across 12 adversarial engineering traps
+demonstrating why raw LLM inference fails on physical systems and how SysPilot's Neuro-Symbolic Kernel guarantees exact verification.
 """
 from __future__ import annotations
 
@@ -422,3 +415,50 @@ def run_empirical_proof_suite(params: BenchmarkRunParams | None = None) -> Dict[
         "traps": traps,
         "live_llm_head_to_head": live_llm_comparison,
     }
+
+
+def export_benchmark_markdown_report(out_path: str | None = None) -> str:
+    """Executes all 12 adversarial MBSE traps live and writes a citable Markdown verification report."""
+    res = run_empirical_proof_suite(BenchmarkRunParams(include_live_llm=False))
+    if out_path is None:
+        base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        docs_dir = os.path.join(base_dir, "docs")
+        os.makedirs(docs_dir, exist_ok=True)
+        out_path = os.path.join(docs_dir, "BENCHMARK_REPORT.md")
+
+    lines = [
+        f"# {res['suite_title']}",
+        "",
+        f"> **Live Execution Verdict:** `{res['traps_passed']}/{res['total_traps_evaluated']} PASSED ({res['pass_rate_pct']}%)`  ",
+        f"> {res['executive_verdict']}",
+        "",
+        "## Why Ungrounded LLMs Fail at Safety-Critical MBSE vs. SysPilot v4.0",
+        "",
+        "| Trap ID | Engineering Domain | Adversarial Engineering Trap | Ungrounded LLM Failure Mode | SysPilot v4.0 Verified Output | Mathematical / Formal Basis | Status |",
+        "| :--- | :--- | :--- | :--- | :--- | :--- | :---: |",
+    ]
+    for t in res["traps"]:
+        q = str(t["engineering_query"]).replace("|", "\\|")
+        fail = str(t["llm_failure_mechanism"]).replace("|", "\\|")
+        ans = str(t["syspilot_verified_answer"]).replace("|", "\\|")
+        basis = str(t["verification_basis"]).replace("|", "\\|")
+        badge = "PASS" if t["proof_passed"] else "FAIL"
+        lines.append(f"| **{t['trap_id']}** | {t['domain']} | {q} | {fail} | {ans} | {basis} | `{badge}` |")
+
+    lines.extend([
+        "",
+        "## Reproducing This Report",
+        "",
+        "```bash",
+        "python -m app.core.benchmark_engine",
+        "```",
+        "",
+    ])
+    with open(out_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    return out_path
+
+
+if __name__ == "__main__":
+    saved = export_benchmark_markdown_report()
+    print(f"Benchmark report generated and verified at: {saved}")

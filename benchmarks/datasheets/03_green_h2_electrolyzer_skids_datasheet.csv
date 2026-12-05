@@ -1,0 +1,7 @@
+name,rated_power_mw,capex_musd,eff_lhv_pct,lifetime_kh
+Nel_A485_2.5MW_Alk,2.5,2.2,65.0,70
+Siemens_Silyzer300_10MW_PEM,10.0,8.4,66.5,80
+Thyssenkrupp_Nucera_20MW_Alk,20.0,14.8,65.8,90
+ITM_Trident_12.5MW_PEM,12.5,9.9,67.4,82
+PlugPower_EX4250D_10MW_PEM,10.0,9.1,63.2,72
+Generic_LowEff_15MW_Alk,15.0,9.5,58.0,65

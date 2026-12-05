@@ -553,4 +553,7 @@ def execute_tool(tool_name: str, arguments_json: str | Dict[str, Any]) -> Dict[s
             domain=str(domain_tag),
         )
 
-    return result.model_dump() if isinstance(result, BaseModel) else result
+    out_dict = result.model_dump() if isinstance(result, BaseModel) else result
+    if isinstance(out_dict, dict) and "audit_chain_verification" in out_dict:
+        out_dict["audit_chain_verification"] = verify_audit_chain(100)
+    return out_dict

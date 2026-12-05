@@ -1,0 +1,35 @@
+name: SysPilot v4.0 MBSE Verification & Adversarial Benchmark
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
+
+jobs:
+  verify-neuro-symbolic-mbse:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: "pip"
+
+      - name: Install dependencies cleanly from requirements.txt
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verify Legacy v2.0 Solar PV Backward Compatibility
+        run: python test_plugin.py
+
+      - name: Run SysPilot v4.0 Defense Test Suite & 12-Trap Adversarial Benchmark
+        run: pytest test_universal_syspilot.py -v

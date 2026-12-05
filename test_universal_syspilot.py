@@ -453,6 +453,196 @@ def test_zero_eval_security_and_deterministic_visual_cockpit():
     assert "<svg" in r_html.text
 
 
+def test_mbse_digital_thread_reqif_sysml_and_incose_n2_dsm():
+    """Verifies OMG ReqIF 1.2 XML export, .sysml round-trip compilation, ISO 29148 CSV matrix, INCOSE N^2 DSM, and requirements.txt completeness."""
+    import csv
+    import xml.etree.ElementTree as ET
+
+    vm = execute_tool(
+        "run_closed_loop_mbse_vmodel",
+        {
+            "domain_id": "solar_pv",
+            "inputs": {"panel_count": 14, "T_min": -10.0},
+            "required_safety_margin_pct": 10.0,
+            "max_acceptable_pf_pct": 0.5,
+        },
+    )
+    # 1. Verify INCOSE N^2 DSM
+    n2 = vm["incose_n2_interface_matrix"]
+    assert n2["interface_couplings_count"] >= 2
+    assert "<svg" in n2["svg_n2_dsm"]
+    assert "INCOSE N² DSM" in n2["svg_n2_dsm"]
+    assert any(c["consens_flow_code"] in ("E", "M", "I", "S") for c in n2["couplings"])
+
+    # 2. Verify exported .sysml file round-trip compiles with strict_metamodel=True
+    assert os.path.exists(vm["sysml_export_path"])
+    with open(vm["sysml_export_path"], "r", encoding="utf-8") as f_sys:
+        sysml_on_disk = f_sys.read()
+    comp_disk = execute_tool("compile_and_verify_sysml", {"sysml_code": sysml_on_disk, "strict_metamodel": True})
+    assert comp_disk["all_constraints_satisfied"] is True
+    assert comp_disk["metamodel_conformance_passed"] is True
+
+    # 3. Verify OMG ReqIF 1.2 XML specification validity & derived requirement inclusion
+    assert os.path.exists(vm["reqif_export_path"])
+    tree = ET.parse(vm["reqif_export_path"])
+    root = tree.getroot()
+    ns = {"r": "http://www.omg.org/spec/ReqIF/20110401/reqif.xsd"}
+    assert root.tag == "{http://www.omg.org/spec/ReqIF/20110401/reqif.xsd}REQ-IF"
+    spec_objs = root.findall(".//r:SPEC-OBJECT", ns)
+    assert len(spec_objs) >= 4  # 3 baseline RFLP + 1 synthesized REQ-DERIVED-01
+    long_names = [so.attrib.get("LONG-NAME", "") for so in spec_objs]
+    assert "REQ-DERIVED-01" in long_names
+
+    # 4. Verify ISO/IEC/IEEE 29148 RFLP CSV Matrix
+    assert os.path.exists(vm["rflp_csv_export_path"])
+    with open(vm["rflp_csv_export_path"], "r", encoding="utf-8") as f_csv:
+        rows = list(csv.DictReader(f_csv))
+    assert len(rows) >= 4
+    assert all(r["verification_status"] == "VERIFIED" for r in rows)
+
+    # 5. Verify requirements.txt declares httpx so fresh-clone pytest never fails
+    req_txt_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "requirements.txt")
+    with open(req_txt_path, "r", encoding="utf-8") as f_req:
+        req_content = f_req.read().lower()
+    for pkg in ("fastapi", "httpx", "pint", "sympy", "scipy", "numpy", "pyyaml", "mcp", "pytest"):
+        assert pkg in req_content, f"Missing {pkg} in requirements.txt"
+
+
+def test_v42_single_call_mcp_referential_sysml_and_mars_wet_mass():
+    """Verifies SysPilot v4.2: 8 read-only MCP power tools, 5-layer SysML referential integrity, custom_catalog CSV ingestion, cross-method divergence, and Mars 620 kg Tsiolkovsky wet-mass + eclipse physics."""
+    import mcp_server
+
+    # 1. All 10 orthogonal MCP tools registered (8 core V-Model/Physics/SysML tools + 2 Glass-Box Notebook & Audit Viewer tools), all read-only
+    mcp_tools = mcp_server.mcp._tool_manager.list_tools()
+    assert len(mcp_tools) == 10
+    for t in mcp_tools:
+        ann = t.annotations.model_dump(by_alias=True) if t.annotations else {}
+        assert ann.get("readOnlyHint") is True
+        assert ann.get("destructiveHint") is False
+        assert ann.get("openWorldHint") is False
+
+    # 2. Custom CSV catalog direct ingestion + Cross-Method Divergence + Pre-compiled 0-undefined-ref SysML + Inline HTML
+    repo_root = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(repo_root, "benchmarks", "datasheets", "01_solar_inverters_datasheet.csv"), encoding="utf-8") as f1:
+        csv_solar = f1.read()
+    vm_solar = execute_tool(
+        "run_closed_loop_mbse_vmodel",
+        {
+            "domain_id": "solar_pv",
+            "inputs": {"panel_count": 14, "T_min": -10.0},
+            "custom_catalog": csv_solar,
+            "include_builtin_catalog": False,
+            "required_safety_margin_pct": 10.0,
+        },
+    )
+    assert "User-Uploaded Custom Datasheet" in vm_solar["catalog_source"]
+    assert vm_solar["final_selected_component"] == "ABB Trio 900"
+    assert vm_solar["sysml_compiler_verification"]["referential_integrity_passed"] is True
+    assert vm_solar["sysml_compiler_verification"]["undefined_references"] == []
+    assert vm_solar["final_mcda_and_stability"]["ranking"]["method_divergence_detected"] is True
+    assert vm_solar["audit_chain_verification"]["integrity_verified"] is True
+    assert "<svg" in vm_solar["self_contained_html"]
+
+    # 3. Mars 620 kg launch adapter Tsiolkovsky limit rejects Aerojet R-4D (1,036 kg > 620 kg) + solves eclipse budget
+    with open(os.path.join(repo_root, "benchmarks", "datasheets", "02_mars_propulsion_datasheet.csv"), encoding="utf-8") as f2:
+        csv_mars = f2.read()
+    vm_mars = execute_tool(
+        "run_closed_loop_mbse_vmodel",
+        {
+            "domain_id": "aerospace_orbital",
+            "inputs": {
+                "dry_mass_kg": 450.0,
+                "max_wet_mass_kg": 620.0,
+                "target_delta_v_ms": 2600.0,
+                "payload_power_w": 750.0,
+                "heliocentric_distance_au": 1.524,
+                "orbit_altitude_km": 400.0,
+            },
+            "custom_catalog": csv_mars,
+            "include_builtin_catalog": False,
+        },
+    )
+    rejected_mars = [r["name"] for r in vm_mars["final_compatibility"]["rejected_candidates"]]
+    assert "Aerojet Bipropellant MON-MMH R-4D" in rejected_mars
+    assert abs(vm_mars["solved_physics"]["solved_quantities"]["eclipse_duration_min"]["value"] - 41.601) < 0.05
+    assert abs(vm_mars["solved_physics"]["solved_quantities"]["eclipse_recharged_solar_area_m2"]["value"] - 8.054) < 0.05
+
+
+def test_glass_box_jupyter_trace_notebooks_and_audit_viewer():
+    """Verifies pre-executed 11-step Glass-Box Jupyter Calculation Trace Notebooks (with circuit/technical SVGs) across all 4 benchmark cases + Audit Log Viewer."""
+    import json
+    import mcp_server
+    from app.schemas.universal_models import ClosedLoopVModelParams, CustomPLMBOMParams
+
+    repo_root = os.path.dirname(os.path.abspath(__file__))
+
+    # 1. Case 1 (Solar PV Self-Healing) -> generate_calculation_trace
+    mcp_server.run_closed_loop_mbse_vmodel(
+        ClosedLoopVModelParams(
+            domain_id="solar_pv",
+            inputs={"panel_count": 14, "voc_stc": 51.2, "vmp_stc": 42.8, "alpha_voc": -0.0025, "alpha_vmp": -0.0025, "power_stc": 500.0, "T_min": -10.0},
+            required_safety_margin_pct=10.0,
+        )
+    )
+    nb_resp_1 = json.loads(mcp_server.generate_calculation_trace())
+    assert os.path.exists(nb_resp_1["notebook_path"])
+    with open(nb_resp_1["notebook_path"], encoding="utf-8") as f_nb1:
+        nb1 = json.load(f_nb1)
+    assert len(nb1["cells"]) == 21
+    code_cells_1 = [c for c in nb1["cells"] if c["cell_type"] == "code"]
+    assert all(c["execution_count"] is not None and len(c["outputs"]) > 0 for c in code_cells_1)
+
+    # 2. Case 2 (Mars Capture Orbiter with 620 kg limit) -> generate_calculation_trace
+    with open(os.path.join(repo_root, "benchmarks", "datasheets", "02_mars_propulsion_datasheet.csv"), encoding="utf-8") as f2:
+        csv_mars = f2.read()
+    mcp_server.run_closed_loop_mbse_vmodel(
+        ClosedLoopVModelParams(
+            domain_id="aerospace_orbital",
+            inputs={"dry_mass_kg": 450.0, "max_wet_mass_kg": 620.0, "target_delta_v_ms": 2600.0, "payload_power_w": 750.0, "heliocentric_distance_au": 1.524, "orbit_altitude_km": 400.0},
+            custom_catalog=csv_mars,
+            include_builtin_catalog=False,
+        )
+    )
+    nb_resp_2 = json.loads(mcp_server.generate_calculation_trace())
+    assert os.path.exists(nb_resp_2["notebook_path"])
+
+    # 3. Case 3 (45 MW Green H2 Modular N-Parallel Plant) -> generate_calculation_trace
+    with open(os.path.join(repo_root, "benchmarks", "datasheets", "03_green_h2_electrolyzer_skids_datasheet.csv"), encoding="utf-8") as f3:
+        csv_h2 = f3.read()
+    mcp_server.evaluate_custom_plm_bom_tool(
+        CustomPLMBOMParams(
+            system_name="45 MW Industrial Green Hydrogen Plant",
+            bom_data=csv_h2,
+            total_required_capacity=45.0,
+            unit_capacity_column="rated_power_mw",
+            unit_cost_column="capex_musd",
+            allow_modular_parallel_scaling=True,
+            max_parallel_units=12,
+            compatibility_constraints=["eff_lhv_pct >= 62.0"],
+            criteria=[
+                {"name": "array_total_cost", "direction": "minimize", "weight": 0.45, "unit": "MUSD"},
+                {"name": "eff_lhv_pct", "direction": "maximize", "weight": 0.35, "unit": "%"},
+                {"name": "lifetime_kh", "direction": "maximize", "weight": 0.20, "unit": "khr"},
+            ],
+            required_safety_margin_pct=12.0,
+        )
+    )
+    nb_resp_3 = json.loads(mcp_server.generate_calculation_trace())
+    assert os.path.exists(nb_resp_3["notebook_path"])
+    assert "plm_modular_plant_calculation_trace.ipynb" in nb_resp_3["notebook_path"]
+
+    # 4. Direct domain_id generation for Structural Girder (Case 4), then restore Case 1 (solar_pv) as default latest cache & test Audit Viewer
+    nb_resp_4 = json.loads(mcp_server.generate_calculation_trace(domain_id="structural_mech"))
+    assert os.path.exists(nb_resp_4["notebook_path"])
+
+    nb_resp_solar_restore = json.loads(mcp_server.generate_calculation_trace(domain_id="solar_pv"))
+    assert "solar_pv_calculation_trace.ipynb" in nb_resp_solar_restore["notebook_path"]
+
+    aud_resp = json.loads(mcp_server.generate_audit_log_viewer())
+    assert aud_resp["chain_intact"] is True
+    assert os.path.exists(aud_resp["viewer_path"])
+
+
 if __name__ == "__main__":
     test_all_eight_certified_domain_packs()
     test_geostationary_orbit_inverse_first_principles_solve()
@@ -467,4 +657,7 @@ if __name__ == "__main__":
     test_closed_loop_self_healing_vmodel_and_executable_sysml_roundtrip()
     test_enterprise_csv_plm_ingestion_and_n_parallel_scaling()
     test_zero_eval_security_and_deterministic_visual_cockpit()
-    print("ALL SYSPILOT v4.0 DEFENSE-GRADE MBSE & VISUAL COCKPIT TESTS PASSED 100%!")
+    test_mbse_digital_thread_reqif_sysml_and_incose_n2_dsm()
+    test_v42_single_call_mcp_referential_sysml_and_mars_wet_mass()
+    test_glass_box_jupyter_trace_notebooks_and_audit_viewer()
+    print("ALL SYSPILOT v4.2 DEFENSE-GRADE MBSE, JUPYTER TRACE & VISUAL COCKPIT TESTS PASSED 100%!")

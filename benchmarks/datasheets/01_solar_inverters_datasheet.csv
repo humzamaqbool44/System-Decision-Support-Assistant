@@ -1,0 +1,9 @@
+name,v_limit,mppt_min,rated_power_kw,cost_usd,lcoe_usd_kwh,efficiency_pct,supply_risk
+SMA Hybrid 800,800.0,200.0,8.0,3200.0,0.069,98.4,Low
+Huawei Sun2000,832.5,200.0,10.0,2600.0,0.061,98.1,Med
+ABB Trio 900,900.0,200.0,10.0,3100.0,0.075,98.6,Low
+Sunny Tripower,750.0,200.0,8.0,2900.0,0.070,97.9,Low
+Fronius Symo,850.0,200.0,8.2,2800.0,0.065,98.3,Low
+GoodWe SDT G2,780.0,200.0,8.0,2200.0,0.058,97.5,High
+SolarEdge SE10K,900.0,200.0,10.0,3400.0,0.072,99.0,Low
+Sungrow SG110CX,1100.0,200.0,110.0,3800.0,0.055,98.7,Med

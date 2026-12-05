@@ -5,11 +5,13 @@ component_category: Spacecraft Primary Propulsion & Bus Architecture
 description: Planetary heliocentric inverse-square solar irradiance (Mercury to Outer Planets), orbital velocity & period, Tsiolkovsky rocket propellant mass sizing, and deep-space radiation/propulsion FMECA.
 
 default_inputs:
-  dry_mass_kg: {value: 450.0, unit: kg, description: Spacecraft dry mass including payload & structure}
+  dry_mass_kg: {value: 450.0, unit: kg, description: Spacecraft dry mass (bus + payload)}
+  max_wet_mass_kg: {value: 1500.0, unit: kg, description: Launch vehicle adapter maximum spacecraft wet mass limit (e.g. 620 kg for smallsat secondary port)}
   target_delta_v_ms: {value: 2200.0, unit: "m / s", description: Mission Delta-v budget (orbit insertion + station-keeping)}
   heliocentric_distance_au: {value: 1.524, unit: dimensionless, description: Distance from Sun in AU (Earth=1.0, Mars=1.524, Europa/Jupiter=5.20)}
   payload_power_w: {value: 680.0, unit: W, description: Continuous bus + science payload electrical power}
   solar_cell_eff: {value: 0.30, unit: dimensionless, description: Triple-junction GaAs solar array efficiency}
+  solar_derating: {value: 0.85, unit: dimensionless, description: Solar array packing, thermal, and cosine/degradation derating factor}
   orbit_altitude_km: {value: 400.0, unit: km, description: Science mapping orbit altitude above Mars datum}
 
 equations:
@@ -22,9 +24,9 @@ equations:
     expected_unit: "W / m**2"
     standard_ref: ECSS-E-ST-20C Inverse-Square Law
   - lhs: required_solar_area_m2
-    rhs: "payload_power_w / (local_solar_flux_wm2 * solar_cell_eff * 0.85)"
+    rhs: "payload_power_w / (local_solar_flux_wm2 * solar_cell_eff * solar_derating)"
     expected_unit: "m**2"
-    standard_ref: ECSS Space Power Sizing
+    standard_ref: ECSS Space Power Sizing (Sunlit Science Baseline)
   - lhs: r_orbit
     rhs: "R_mars + orbit_altitude_km"
     expected_unit: km
@@ -37,12 +39,36 @@ equations:
     rhs: "2 * pi * sqrt(r_orbit**3 / mu_mars)"
     expected_unit: min
     standard_ref: Kepler Third Law
+  - lhs: eclipse_fraction
+    rhs: "asin(R_mars / r_orbit) / pi"
+    expected_unit: dimensionless
+    standard_ref: Cylindrical Planetary Umbra Geometry (beta=0 Worst Case)
+  - lhs: eclipse_duration_min
+    rhs: "orbital_period_min * eclipse_fraction"
+    expected_unit: min
+    standard_ref: ECSS-E-ST-20C Orbital Eclipse Budget
+  - lhs: eclipse_recharged_solar_area_m2
+    rhs: "(payload_power_w * (1 + eclipse_fraction / ((1 - eclipse_fraction) * 0.90))) / (local_solar_flux_wm2 * solar_cell_eff * solar_derating)"
+    expected_unit: "m**2"
+    standard_ref: ECSS Continuous Science + 90% Battery Recharge Array Area
+  - lhs: max_propellant_mass_kg
+    rhs: "max_wet_mass_kg - dry_mass_kg"
+    expected_unit: kg
+    standard_ref: Launch Vehicle Adapter Mass Budget
+  - lhs: min_required_isp_s
+    rhs: "target_delta_v_ms / (g0 * ln(max_wet_mass_kg / dry_mass_kg))"
+    expected_unit: s
+    standard_ref: Tsiolkovsky Rocket Equation Minimum Specific Impulse Gate
 
 catalog_constraints:
   - name: Delta-V Mission Capability
     rejection_type: Insufficient Delta-V Envelope
     expression: "comp.max_delta_v_ms >= sys.target_delta_v_ms"
     reason: "Propulsion module max Delta-V ({comp.max_delta_v_ms} m/s) < mission requirement ({sys.target_delta_v_ms} m/s)"
+  - name: Launch Vehicle Wet-Mass Envelope (Tsiolkovsky)
+    rejection_type: Wet Mass Exceeds Launch Adapter Limit
+    expression: "sys.dry_mass_kg * exp(sys.target_delta_v_ms / (comp.isp_s * 9.80665)) <= sys.max_wet_mass_kg"
+    reason: "Tsiolkovsky wet mass exceeds launch vehicle adapter limit ({sys.max_wet_mass_kg} kg) at {comp.isp_s} s Isp"
   - name: Electrical Power Bus Compatibility
     rejection_type: Thruster Power Starvation
     expression: "comp.thruster_power_w <= sys.payload_power_w * 2.5"
@@ -86,10 +112,15 @@ rflp_templates:
     logical: PropulsionStage + StarTrackerGNC
     physical_template: "{comp.name} (Isp={comp.isp_s} s, Module Mass={comp.dry_module_mass_kg} kg)"
   - trace_id: RFLP-ORB-02
-    requirement: "Generate {sys.payload_power_w} W at {sys.heliocentric_distance_au} AU ({sys.local_solar_flux_wm2} W/m2 -> {sys.required_solar_area_m2} m2 array)"
+    requirement: "Generate {sys.payload_power_w} W at {sys.heliocentric_distance_au} AU ({sys.local_solar_flux_wm2} W/m2 -> {sys.eclipse_recharged_solar_area_m2} m2 eclipse-recharged array)"
     functional: Deep-Space Photovoltaic Conversion & Eclipse Bus Regulation
     logical: GaAsSolarWing -> PCDUBusController
-    physical_template: "GaAs 3J Solar Wing ({sys.required_solar_area_m2} m2) feeding {comp.name} ({comp.thruster_power_w} W PPU)"
+    physical_template: "GaAs 3J Solar Wing ({sys.eclipse_recharged_solar_area_m2} m2 eclipse-recharged / {sys.required_solar_area_m2} m2 sunlit) feeding {comp.name} ({comp.thruster_power_w} W PPU)"
+  - trace_id: RFLP-ORB-03
+    requirement: "Maintain Spacecraft Wet Mass <= {sys.max_wet_mass_kg} kg Launch Adapter Limit (Min Tsiolkovsky Isp >= {sys.min_required_isp_s} s)"
+    functional: Propellant Mass Fraction & Launch Adapter Structural Load Control
+    logical: PropellantTankAssembly -> LaunchVehicleAdapterRing
+    physical_template: "{comp.name} Stage (Isp={comp.isp_s} s >= {sys.min_required_isp_s} s, Bus Dry={sys.dry_mass_kg} kg, Max Propellant={sys.max_propellant_mass_kg} kg)"
 
 catalog:
   - {name: Aerojet Bipropellant MON-MMH R-4D, isp_s: 318.0, max_delta_v_ms: 2850.0, thruster_power_w: 45.0, dry_module_mass_kg: 38.0, trl_reliability_score: 9.8, cost_kusd: 920.0}
